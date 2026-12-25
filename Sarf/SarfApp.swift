@@ -83,6 +83,7 @@ struct Editor: View {
         LazyVGrid(columns:Array(repeating:GridItem(.flexible(),spacing:5),count:3),spacing:5) {
             ForEach(["1","2","3","4","5","6","7","8","9",".","0","delete"],id:\.self) { key in
                 Button {
+                    typing = false
                     amount = AmountPad.press(key,on:amount,code:entry.currency)
                     error = ""
                 } label: {
@@ -126,7 +127,6 @@ struct Editor: View {
     var body: some View {
         ScrollView {
             VStack(spacing:14) {
-                top
                 merchantField
                 VStack(spacing:4) {
                     Text(tr(22)).foregroundStyle(.secondary)
@@ -138,7 +138,7 @@ struct Editor: View {
                         .lineLimit(1).minimumScaleFactor(0.35)
                         .accessibilityElement(children:.combine)
                 }.onTapGesture { typing = false }
-                if !typing { keypad }
+                keypad.fixedSize(horizontal:false,vertical:true)
                 if !error.isEmpty { Text(error).font(.footnote).foregroundStyle(.red) }
                 Button { submit(false) } label: {
                     Text(entry.id.isEmpty ? tr(21) : tr(28)).font(.headline)
@@ -146,13 +146,17 @@ struct Editor: View {
                         .background(.black,in:RoundedRectangle(cornerRadius:19))
                 }.disabled(amount.isEmpty).opacity(amount.isEmpty ? 0.4 : 1)
                 more
-            }.padding(22).animation(reduce ? nil : .easeInOut(duration:0.2),value:typing)
-        }.scrollDismissesKeyboard(.interactively)
+            }.padding(.horizontal,20).padding(.vertical,16)
+        }.scrollDismissesKeyboard(.immediately)
+            .presentationContentInteraction(.scrolls)
             .background(.white).tint(.black).buttonStyle(.plain)
             .disabled(saving).interactiveDismissDisabled(saving)
             .environment(\.layoutDirection,direction(languageCode))
             .sheet(isPresented:$picking) { CurrencyList(code:$entry.currency) }
-            .presentationDetents([.height(635),.large])
+            .safeAreaInset(edge:.top,spacing:0) {
+                top.padding(.horizontal,20).padding(.top,18).padding(.bottom,5).background(.white).buttonStyle(.plain).disabled(saving)
+            }
+            .presentationDetents([.height(660),.large])
             .presentationBackground(.white).presentationCornerRadius(36)
     }
     func submit(_ remove: Bool) {
@@ -209,9 +213,7 @@ extension Rates {
     static var cached: Rates {
         (try? JSONDecoder().decode(Self.self,from:UserDefaults.standard.data(forKey:"exchange") ?? Data())) ?? Rates(time_last_update_unix:0,rates:[:])
     }
-    var dateText: String {
-        Date(timeIntervalSince1970:time_last_update_unix).formatted(.dateTime.day().month().year().locale(appLocale))
-    }
+
     static func updated() async -> Rates {
         let defaults = UserDefaults.standard
         let now = Date().timeIntervalSince1970
@@ -266,7 +268,8 @@ struct CurrencyList: View {
 
 struct Preferences: View {
     @Binding var currency: String
-    let rates: Rates
+    @AppStorage("sideBinding") var side = true
+    @AppStorage("grid") var grid = false
     @AppStorage("language") var language = "ar"
     @Environment(\.dismiss) var dismiss
     @State private var choosing = false
@@ -283,7 +286,13 @@ struct Preferences: View {
                     NavigationLink(tr(4)) { Guide() }
                 }
                 Section {
-                    if rates.time_last_update_unix > 0 { Text("≈ " + rates.dateText) }
+                    Picker(paperText(0),selection:$side) {
+                        Text(paperText(1)).tag(true)
+                        Text(paperText(2)).tag(false)
+                    }
+                    Toggle(paperText(4),isOn:$grid)
+                }
+                Section {
                     Link("Rates By ExchangeRate-API",destination:URL(string:"https://www.exchangerate-api.com")!)
                 }.font(.footnote).foregroundStyle(.secondary)
             }.navigationTitle(tr(1)).toolbar { Button(tr(21)) { dismiss() } }
@@ -300,7 +309,7 @@ var appLocale: Locale { Locale(identifier:languageCode) }
 func direction(_ id: String) -> LayoutDirection { ["ar","ur","fa"].contains(id) ? .rightToLeft : .leftToRight }
 func tr(_ index: Int) -> String { (translations[languageCode] ?? translations["en"]!)[index] }
 private let translations: [String:[String]] = [
-    "ar": "صرفياتي|الاعدادات|العملة|اللغة|ربط Apple Pay|الشهر الحالي|صرفيات الشهر|ما في صرفيات|الترتيب|الاحدث|الاعلى|الاقدم|الاقل|التاجر|المصدر|الكل|اختصارات|يدوي|التصنيف|مسح الفلاتر|صرفية جديدة|تم|المبلغ|اسم التاجر|التفاصيل|التاريخ والوقت|حذف الصرفية|حذف|حفظ|تلقائي|قهوة|بقالة|مواصلات|مطاعم|وقود|تسوق|ترفيه|اخرى|سعر الصرف غير متوفر|تعذر اكمال العملية|حاول مرة ثانية|في الاختصارات اختر تشغيل تلقائي ← معاملة ← البطاقة ← تشغيل فورا. اضف اجراء صرفياتي مرة وحدة واربط المبلغ والتاجر بالمعاملة. راجع العملة عقب اول دفعة.".components(separatedBy:"|"),
+    "ar": "صرفياتي|الإعدادات|عملة العرض|اللغة|إعداد Apple Pay|اليوم|المصروفات|ما عندك مصروفات في هاليوم|الترتيب|الأحدث|الأعلى مبلغًا|الأقدم|الأقل مبلغًا|التاجر|المصدر|الكل|اختصارات|يدوي|التصنيف|مسح الفلاتر|إضافة مصروف|تم|المبلغ|اسم التاجر|التفاصيل|التاريخ والوقت|حذف الصرفية|حذف|حفظ|تلقائي|قهوة|بقالة|مواصلات|مطاعم|وقود|تسوق|ترفيه|اخرى|سعر الصرف غير متوفر|تعذر اكمال العملية|حاول مرة ثانية|في الاختصارات اختر تشغيل تلقائي ← معاملة ← البطاقة ← تشغيل فورا. اضف اجراء صرفياتي مرة وحدة واربط المبلغ والتاجر بالمعاملة. راجع العملة عقب اول دفعة.".components(separatedBy:"|"),
     "en": "My expenses|Settings|Currency|Language|Connect Apple Pay|Current month|Expenses|No expenses|Sort|Newest|Highest|Oldest|Lowest|Merchant|Source|All|Shortcuts|Manual|Category|Reset filters|New expense|Done|Amount|Merchant name|Details|Date and time|Delete expense|Delete|Save|Auto|Coffee|Groceries|Transport|Dining|Fuel|Shopping|Entertainment|Other|Rate unavailable|Operation failed|Retry|In Shortcuts select Automation → Transaction → card → Run Immediately. Add the Sarf action once and map Amount and Merchant. Check the currency after your first payment.".components(separatedBy:"|"),
     "zh": "我的开支|设置|货币|语言|连接 Apple Pay|本月|支出|暂无支出|排序|最新|金额最高|最早|金额最低|商家|来源|全部|快捷指令|手动|类别|重置筛选|新建支出|完成|金额|商家名称|详情|日期与时间|删除支出|删除|保存|自动|咖啡|食品杂货|交通|餐饮|燃油|购物|娱乐|其他|暂无汇率|操作失败|重试|快捷指令 → 自动化 → 交易 → 银行卡 → 立即运行。添加一次 Sarf 操作，关联金额和商家。首次付款后核对币种。".components(separatedBy:"|"),
     "hi": "मेरे खर्च|सेटिंग्स|मुद्रा|भाषा|Apple Pay जोड़ें|यह महीना|खर्च|कोई खर्च नहीं|क्रम|नए|सबसे अधिक|पुराने|सबसे कम|व्यापारी|स्रोत|सभी|शॉर्टकट|मैनुअल|श्रेणी|फ़िल्टर हटाएं|नया खर्च|हो गया|राशि|व्यापारी का नाम|विवरण|तारीख और समय|खर्च हटाएं|हटाएं|सहेजें|स्वचालित|कॉफ़ी|किराना|यात्रा|भोजन|ईंधन|खरीदारी|मनोरंजन|अन्य|दर उपलब्ध नहीं|असफल|फिर कोशिश करें|शॉर्टकट → ऑटोमेशन → लेनदेन → कार्ड → तुरंत चलाएं। Sarf क्रिया एक बार जोड़ें और राशि व व्यापारी जोड़ें। पहले भुगतान पर मुद्रा जांचें।".components(separatedBy:"|"),
@@ -350,4 +359,29 @@ struct ExpenseDetails: View {
         }.tint(.black).environment(\.layoutDirection,direction(languageCode))
             .presentationDetents([.medium,.large])
     }
+}
+
+private let paperLabels = [
+    "ar": "التقويم|حلقات جانبية|حلقات علوية|اليوم|عرض المصروفات كشبكة",
+    "en": "Calendar|Side rings|Top rings|Today|Grid view",
+    "zh": "日历|侧装订|顶装订|今天|网格视图",
+    "hi": "कैलेंडर|किनारे पर छल्ले|ऊपर छल्ले|आज|ग्रिड दृश्य",
+    "es": "Calendario|Anillas laterales|Anillas arriba|Hoy|Vista en cuadrícula",
+    "fr": "Calendrier|Anneaux à gauche|Anneaux en haut|Aujourd’hui|Vue en grille",
+    "bn": "ক্যালেন্ডার|পাশে রিং|উপরে রিং|আজ|গ্রিড ভিউ",
+    "pt": "Calendário|Argolas laterais|Argolas no topo|Hoje|Vista em grade",
+    "ru": "Календарь|Кольца сбоку|Кольца сверху|Сегодня|Сетка",
+    "ur": "کیلنڈر|سائیڈ کے حلقے|اوپر کے حلقے|آج|گرڈ منظر",
+    "id": "Kalender|Cincin samping|Cincin atas|Hari ini|Tampilan kisi",
+    "de": "Kalender|Seitliche Ringe|Ringe oben|Heute|Rasteransicht",
+    "ja": "カレンダー|横とじ|上とじ|今日|グリッド表示",
+    "tr": "Takvim|Yandan ciltli|Üstten ciltli|Bugün|Izgara görünümü",
+    "ko": "달력|옆면 제본|상단 제본|오늘|격자 보기",
+    "it": "Calendario|Anelli laterali|Anelli in alto|Oggi|Vista a griglia",
+    "vi": "Lịch|Gáy bên|Gáy trên|Hôm nay|Dạng lưới",
+    "ta": "நாட்காட்டி|பக்க வளையங்கள்|மேல் வளையங்கள்|இன்று|கட்டக் காட்சி",
+    "sw": "Kalenda|Pete pembeni|Pete juu|Leo|Mwonekano wa gridi",
+]
+func paperText(_ index: Int) -> String {
+    (paperLabels[languageCode] ?? paperLabels["en"]!).components(separatedBy:"|")[index]
 }
