@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['.github/workflows/check.yml', 'Tests/motion.cjs', 'Sarf/Calendar.html']
+    paths: ['.github/workflows/check.yml', 'Sarf/**.swift', 'Tests/**.swift', 'ci/archive.sh']
 permissions:
   contents: read
 jobs:
@@ -11,10 +11,6 @@ jobs:
     runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
-      - name: Calendar logic
-        run: node Tests/calendar.cjs
-      - name: Exercise calendar transitions at three phone widths
-        run: node Tests/motion.cjs
       - name: Swift store
         run: |
           swiftc -parse-as-library Sarf/Ledger.swift Tests/StoreCheck.swift -o "$RUNNER_TEMP/StoreCheck"
@@ -22,6 +18,6 @@ jobs:
       - name: Compile app for iPhone simulator
         run: |
           xcodebuild -project Sarf.xcodeproj -scheme Sarf -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/Sarf" CODE_SIGNING_ALLOWED=NO build
-          test -f "$RUNNER_TEMP/Sarf/Build/Products/Debug-iphonesimulator/Sarf.app/Calendar.html"
+          test ! -e "$RUNNER_TEMP/Sarf/Build/Products/Debug-iphonesimulator/Sarf.app/Calendar.html"
       - name: Check the unsigned iPhone archive and export settings
         run: bash ci/archive.sh

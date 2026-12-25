@@ -10,7 +10,8 @@ xcodebuild -project Sarf.xcodeproj -scheme Sarf -configuration Release \
 app="$archive/Products/Applications/Sarf.app"
 test "$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")" = dev.a7med.sarf
 test "$(plutil -extract CFBundleVersion raw "$app/Info.plist")" = "$build"
-test -s "$app/Calendar.html"
+test ! -e "$app/Calendar.html"
+test -z "$(find "$app" \( -iname "*.js" -o -iname "*.html" \) -print -quit)"
 test -s "$app/Assets.car"
 lipo "$app/Sarf" -verify_arch arm64
 python3 - "$app" <<'PY'

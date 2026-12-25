@@ -36,6 +36,10 @@ struct StoreCheck {
         } catch is DecodingError {}
         let after = try Data(contentsOf: path)
         precondition(after == bad)
+        let feb = Month(Month.stamp.date(from:"2028-02-01 12:00")!)
+        precondition(feb.count == 29 && feb.offset == 1 && feb.weeks == 5)
+        precondition(feb.next(-2).key(31) == "2027-12-31")
+        precondition(feb.next(-1).weeks == 6)
         print("Store checks passed")
     }
 }

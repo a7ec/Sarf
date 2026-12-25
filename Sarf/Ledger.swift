@@ -129,3 +129,31 @@ actor Ledger {
         return rows
     }
 }
+
+struct Month: Equatable {
+    static let calendar = Calendar(identifier: .gregorian)
+    static var stamp: DateFormatter {
+        let f = DateFormatter()
+        f.locale = Locale(identifier:"en_US_POSIX")
+        f.calendar = calendar
+        f.dateFormat = "yyyy-MM-dd HH:mm"
+        return f
+    }
+    static let names = ["يناير","فبراير","مارس","ابريل","مايو","يونيو","يوليو","اغسطس","سبتمبر","اكتوبر","نوفمبر","ديسمبر"]
+    let start: Date
+    let year, number, offset, count: Int
+    init(_ date: Date) {
+        let c = Self.calendar
+        let first = c.dateInterval(of:.month,for:date)!.start
+        start = first
+        year = c.component(.year,from:first)
+        number = c.component(.month,from:first)
+        offset = (c.component(.weekday,from:first)+5)%7
+        count = c.range(of:.day,in:.month,for:first)!.count
+    }
+    var name: String { Self.names[number-1] }
+    var prefix: String { String(format:"%04d-%02d-",year,number) }
+    var weeks: Int { (offset+count+6)/7 }
+    func next(_ n: Int) -> Month { Month(Self.calendar.date(byAdding:.month,value:n,to:start) ?? start) }
+    func key(_ day: Int) -> String { prefix+String(format:"%02d",day) }
+}

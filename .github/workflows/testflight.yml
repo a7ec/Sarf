@@ -26,7 +26,6 @@ jobs:
       - name: Test calendar and local ledger
         run: |
           set -euo pipefail
-          node Tests/calendar.cjs
           swiftc -parse-as-library Sarf/Ledger.swift Tests/StoreCheck.swift -o "$RUNNER_TEMP/StoreCheck"
           "$RUNNER_TEMP/StoreCheck"
       - name: Archive and validate Sarf
