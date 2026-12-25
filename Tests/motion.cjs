@@ -47,7 +47,7 @@ const timeout=setTimeout(()=>{chrome.kill();process.exit(1)},30000);
   await wait("document.querySelector('#peek[open] .pin')");
   assert.equal(await js("document.querySelectorAll('.receipt .row').length"),2);
   assert(await js("document.querySelector('.receipt h2').textContent.includes('68.50')"));
-  assert(await js("Math.abs(document.querySelector('.pin').getBoundingClientRect().left+23-document.querySelector('.day.has.today').getBoundingClientRect().left-document.querySelector('.day.has.today').offsetWidth/2)<1"));
+  assert(await js("Math.abs(document.querySelector('.pin').getBoundingClientRect().left+document.querySelector('.pin').getBoundingClientRect().width/2-document.querySelector('.day.has.today').getBoundingClientRect().left-document.querySelector('.day.has.today').offsetWidth/2)<1"));
   await js("document.querySelector('.veil').click()");
   await wait("!document.querySelector('#peek[open]')");
   for(const step of [-1,1]){
