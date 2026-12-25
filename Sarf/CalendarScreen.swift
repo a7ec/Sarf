@@ -290,10 +290,14 @@ struct MonthSheet: View {
         } else {
             let key = month.key(day)
             let group = entries[key] ?? []
-            Button { choose(day) } label: {
-                face(day,group,today == key)
-            }.disabled(group.isEmpty).accessibilityLabel(String(day)+" "+month.name+"، "+String(group.count)+" صرفيات")
-            .anchorPreference(key:DayFrames.self,value:.bounds){[day:$0]}
+            let title = [String(day),month.name,String(group.count),"صرفيات"].joined(separator:" ")
+            let label = face(day,group,today == key)
+            Button(action: { choose(day) }, label: { label })
+                .disabled(group.isEmpty)
+                .accessibilityLabel(Text(title))
+                .anchorPreference(key:DayFrames.self,value:Anchor<CGRect>.Source.bounds) { anchor in
+                    [day:anchor]
+                }
         }
     }
 }
