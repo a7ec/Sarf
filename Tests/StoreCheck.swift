@@ -64,6 +64,7 @@ struct StoreCheck {
         another.merchant = "Other"
         let colors = Expense.palette([another,payment,payment])
         precondition(colors.count == 2 && colors[another.colorKey] != colors[payment.colorKey])
+        precondition(abs(colors[another.colorKey]! - colors[payment.colorKey]!) > 0.3)
         print("Store checks passed")
     }
 }

@@ -24,7 +24,16 @@ struct Expense: Codable, Sendable {
 
     static let scales: [String:Int64] = {
         var codes = Set(Locale.commonISOCurrencyCodes)
-        codes.formUnion(["XCG","ZWG","SLE","VES","VED","MRU","STN","ANG","XCD","XPF","XOF","XAF","XCG","ZWG","SHP","FKP","KPW","IRR","SYP","CUP","ERN","SOS","SSP","TMT","YER","AFN","SDG","MVR","BTN","AED"])
+        // Fallback for older iOS locale databases.
+        codes.formUnion("""
+        AED AFN ALL AMD AOA ARS AUD AWG AZN BAM BBD BDT BHD BIF BMD BND BOB BRL BSD BTN BWP BYN BZD
+        CAD CDF CHF CLP CNY COP CRC CUP CVE CZK DJF DKK DOP DZD EGP ERN ETB EUR FJD FKP GBP GEL GHS
+        GIP GMD GNF GTQ GYD HKD HNL HTG HUF IDR INR IQD IRR ISK JMD JOD JPY KES KGS KHR KMF KPW KRW
+        KWD KYD KZT LAK LBP LKR LRD LSL LYD MAD MDL MGA MKD MMK MNT MOP MRU MUR MVR MWK MXN MYR MZN
+        NAD NGN NIO NOK NPR NZD OMR PAB PEN PGK PHP PKR PLN PYG QAR RON RSD RUB RWF SAR SBD SCR SDG
+        SEK SGD SHP SLE SOS SRD SSP STN SVC SYP SZL THB TJS TMT TND TOP TRY TTD TWD TZS UAH UGX USD
+        UYU UZS VES VND VUV WST XAF XCD XCG XOF XPF YER ZAR ZMW ZWG
+        """.split(whereSeparator:{ $0.isWhitespace }).map(String.init))
         codes.subtract(["ILS","XXX","XTS","XAU","XAG","XPD","XPT"])
         var result = Dictionary(uniqueKeysWithValues:codes.map { ($0,Int64(100)) })
         for code in "BIF CLP DJF GNF ISK JPY KMF KRW PYG RWF UGX VND VUV XAF XOF XPF".split(separator:" ") { result[String(code)] = 1 }
@@ -42,7 +51,9 @@ struct Expense: Codable, Sendable {
             let key = row.colorKey
             if colors[key] != nil { continue }
             let month = String(row.date.prefix(7))
-            var hue = key.utf8.reduce(0) { ($0 * 131 + Int($1)) % 36000 }
+            var hue = month.utf8.reduce(0) { ($0 * 131 + Int($1)) % 36000 }
+            // Spread successive merchants by the golden angle, including similar names.
+            hue = (hue + used[month, default:[]].count * 13751) % 36000
             if used[month, default:[]].count < 36000 {
                 while used[month, default:[]].contains(hue) { hue = (hue+13751)%36000 }
             }

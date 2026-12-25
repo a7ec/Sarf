@@ -19,9 +19,9 @@ extension Expense: Identifiable {
         let precision = String(scale).count - 1
         return (Decimal(units) / Decimal(scale)).formatted(.number.precision(.fractionLength(precision)).locale(Locale(identifier: "en_US")))
     }
-    var price: String { Self.amount(units, currency) + " " + symbol(currency) }
+    var price: String { money(value,currency) + " " + symbol(currency) }
 }
-func symbol(_ code: String) -> String { code == "AED" ? "د.إ" : code }
+func symbol(_ code: String) -> String { languageCode == "ar" && code == "AED" ? "د.إ" : code }
 
 let categories = ["", "cup", "cart", "car", "food", "fuel", "shop", "play", "other"]
 
@@ -175,7 +175,7 @@ struct Editor: View {
                 let rows = try await Ledger.shared.apply(.init(op:remove ? "delete":"save",row:item))
                 saved(rows,remove ? nil:item)
                 dismiss()
-            } catch { self.error = error.localizedDescription }
+            } catch { self.error = languageCode == "ar" ? error.localizedDescription : tr(39) + " · " + tr(22) + " (" + entry.currency + ")" }
         }
     }
 }

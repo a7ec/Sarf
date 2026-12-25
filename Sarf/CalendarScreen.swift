@@ -121,8 +121,8 @@ struct CalendarScreen: View {
                     .contentTransition(.numericText(value:total ?? 0))
                 Text(symbol(currency)).font(.title2.weight(.semibold))
             }.lineLimit(1).minimumScaleFactor(0.35).animation(reduce ? nil : .easeOut(duration:0.21),value:total)
-            Text(month.localizedName + (total == nil ? " · " + tr(38) : estimate ? " · ≈ " + rates.dateText : ""))
-                .font(.system(size:14)).foregroundStyle(.secondary)
+            Text(tr(6) + " · " + month.localizedName + (total == nil ? " · " + tr(38) : estimate ? " · ≈ " + rates.dateText : ""))
+                .font(.system(size:14)).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.65)
         }.padding(.top,width*0.055).padding(.bottom,width*0.14)
     }
     func turn(_ n: Int) {
