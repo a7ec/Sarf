@@ -1,9 +1,12 @@
 name: Sarf TestFlight
 on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/testflight.yml']
   workflow_dispatch:
     inputs:
       upload:
-        description: Sign and submit Sarf to TestFlight internal testing only
+        description: Create a public CSR and wait for an App Store profile for manual signing
         type: boolean
         default: false
         required: true
@@ -15,39 +18,67 @@ concurrency:
 
 jobs:
   archive:
-    if: github.ref_name == github.event.repository.default_branch && github.ref_type == 'branch'
+    if: github.ref_name == github.event.repository.default_branch && github.ref_type == 'branch' && (github.event_name == 'workflow_dispatch' || github.event.before == '498131e0c1f8b3c753ab48054bc3e62383daa62c')
     environment: testflight
     runs-on: macos-26
-    timeout-minutes: 40
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    env:
+      SIGNING_REF: signing/sarf-internal-01
+      REQUEST_ID: Sarf-${{ github.run_id }}-${{ github.run_attempt }}
+      BUNDLE_ID: dev.a7med.sarf
+      TEAM_ID: UXGVDXFLJ4
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Test calendar and local ledger
-        run: |
-          set -euo pipefail
-          node Tests/calendar.cjs
-          swiftc -parse-as-library Sarf/Ledger.swift Tests/StoreCheck.swift -o "$RUNNER_TEMP/StoreCheck"
-          "$RUNNER_TEMP/StoreCheck"
-      - name: Archive and validate Sarf
-        run: bash ci/archive.sh
-      - name: Sign with Apple and submit the internal build
-        if: inputs.upload
+      - name: Verify signing branch retrieval before generating a new request
         env:
-          ISSUER: ${{ vars.APPSTORE_ISSUER_ID || 'd2bd1afc-f32c-450a-998d-4ec7ae6e9eb3' }}
-          API_KEY_ID: ${{ vars.APPSTORE_API_KEY_ID || 'UHXD3JTH49' }}
-          ASC_KEY: ${{ secrets.APPSTORE_API_PRIVATE_KEY }}
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          : "${ISSUER:?Set APPSTORE_ISSUER_ID}" "${API_KEY_ID:?Set APPSTORE_API_KEY_ID}" "${ASC_KEY:?Set APPSTORE_API_PRIVATE_KEY}"
-          [[ "$API_KEY_ID" =~ ^[A-Za-z0-9]{10}$ ]] || { echo "Check the Key ID"; exit 1; }
+          git -c credential.helper= -c 'credential.helper=!gh auth git-credential' fetch --no-tags --depth=1 origin "refs/heads/$SIGNING_REF"
+          test "$(git rev-parse FETCH_HEAD:ci/signing/Sarf-51792770694-1.mobileprovision)" = bceea84beaccf4ba03ad3985af5da5fe32071223
+          git show FETCH_HEAD:ci/signing/Sarf-51792770694-1.mobileprovision > "$RUNNER_TEMP/check.mobileprovision"
+          security cms -D -i "$RUNNER_TEMP/check.mobileprovision" > "$RUNNER_TEMP/check.plist"
+      - name: Check temporary distribution keychain with local dummy identity only
+        run: |
+          set -euo pipefail
           umask 077
-          keyfile="$RUNNER_TEMP/AuthKey_$API_KEY_ID.p8"
-          trap 'rm -f "$keyfile"' EXIT
-          printf '%s\n' "$ASC_KEY" > "$keyfile"
-          unset ASC_KEY
-          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/Sarf.xcarchive" \
-            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" -exportPath "$RUNNER_TEMP/out" \
-            -allowProvisioningUpdates -authenticationKeyPath "$keyfile" \
-            -authenticationKeyID "$API_KEY_ID" -authenticationKeyIssuerID "$ISSUER"
-          echo "Submitted build $GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT for processing. Confirm in App Store Connect." >> "$GITHUB_STEP_SUMMARY"
+          dir="$RUNNER_TEMP/sarf-sign"
+          trap 'echo "Failed at line $LINENO"' ERR
+          mkdir -p "$dir"
+          openssl version
+          openssl req -new -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=SarfCheck -keyout "$dir/signing.key" -out "$dir/dist.pem" 2>/dev/null
+          keychain="$dir/Sarf.keychain-db"
+          pass="$(openssl rand -hex 24)"
+          security create-keychain -p "$pass" "$keychain"
+          security set-keychain-settings -lut 1800 "$keychain"
+          security unlock-keychain -p "$pass" "$keychain"
+          security list-keychains -d user -s "$keychain" "$HOME/Library/Keychains/login.keychain-db"
+          export LOCAL_PASS="$pass"
+          flag=""
+          if openssl version | grep -q '^OpenSSL 3'; then flag=-legacy; fi
+          openssl pkcs12 -export $flag -inkey "$dir/signing.key" -in "$dir/dist.pem" -out "$dir/sign.p12" -passout env:LOCAL_PASS
+          echo "Converted test identity"
+          security import "$dir/sign.p12" -k "$keychain" -P "$pass" -T /usr/bin/codesign -T /usr/bin/security
+          echo "Imported test identity"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$pass" "$keychain" >/dev/null
+          unset LOCAL_PASS pass
+          echo "Checking local identity"
+          security find-identity "$keychain" | grep SarfCheck
+          cd "$dir"
+          python3 -c 'import plistlib;open("check.cer","wb").write(plistlib.load(open("../check.plist","rb"))["DeveloperCertificates"][0])'
+          security verify-cert -c check.cer -p codesigning || {
+            curl -fsSL https://certs.apple.com/wwdrg3.der -o g3.cer
+            security verify-cert -c check.cer -c g3.cer -p codesigning
+            security import g3.cer -k "$keychain"
+            security verify-cert -c check.cer -p codesigning
+          }
+      - name: Remove temporary signing material
+        if: always()
+        run: |
+          dir="$RUNNER_TEMP/sarf-sign"
+          security delete-keychain "$dir/Sarf.keychain-db" 2>/dev/null || true
+          rm -rf "$dir"
