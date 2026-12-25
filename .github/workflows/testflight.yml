@@ -1,12 +1,9 @@
 name: Sarf TestFlight
 on:
-  push:
-    branches: [main]
-    paths: ['.github/workflows/testflight.yml']
   workflow_dispatch:
     inputs:
       upload:
-        description: Create a public CSR and wait for an App Store profile for manual signing
+        description: Sign and submit Sarf to TestFlight internal testing only
         type: boolean
         default: false
         required: true
@@ -18,40 +15,39 @@ concurrency:
 
 jobs:
   archive:
-    if: github.ref_name == github.event.repository.default_branch && github.ref_type == 'branch' && (github.event_name == 'workflow_dispatch' || github.event.before == 'a0a6cea767e2a60b79384639e374a46ea1c49c62')
+    if: github.ref_name == github.event.repository.default_branch && github.ref_type == 'branch'
     environment: testflight
     runs-on: macos-26
-    timeout-minutes: 30
-    permissions:
-      contents: read
-    env:
-      SIGNING_REF: signing/sarf-internal-01
-      REQUEST_ID: Sarf-${{ github.run_id }}-${{ github.run_attempt }}
-      BUNDLE_ID: dev.a7med.sarf
-      TEAM_ID: UXGVDXFLJ4
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Verify signing branch retrieval before generating a new request
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Test calendar and local ledger
         run: |
           set -euo pipefail
-          git -c credential.helper= -c 'credential.helper=!gh auth git-credential' fetch --no-tags --depth=1 origin "refs/heads/$SIGNING_REF"
-          test "$(git rev-parse FETCH_HEAD:ci/signing/Sarf-51793657038-1.mobileprovision)" = f2f4ec6c9524c983af4eaaf0d82d1182ecc9f31c
-          git show FETCH_HEAD:ci/signing/Sarf-51793657038-1.mobileprovision > "$RUNNER_TEMP/check.mobileprovision"
-          security cms -D -i "$RUNNER_TEMP/check.mobileprovision" > "$RUNNER_TEMP/check.plist"
-      - name: Check profile resolution without any signing identity
+          node Tests/calendar.cjs
+          swiftc -parse-as-library Sarf/Ledger.swift Tests/StoreCheck.swift -o "$RUNNER_TEMP/StoreCheck"
+          "$RUNNER_TEMP/StoreCheck"
+      - name: Archive and validate Sarf
+        run: bash ci/archive.sh
+      - name: Sign with Apple and submit the internal build
+        if: inputs.upload
+        env:
+          ISSUER: ${{ vars.APPSTORE_ISSUER_ID || 'd2bd1afc-f32c-450a-998d-4ec7ae6e9eb3' }}
+          API_KEY_ID: ${{ vars.APPSTORE_API_KEY_ID || 'UHXD3JTH49' }}
+          ASC_KEY: ${{ secrets.APPSTORE_API_PRIVATE_KEY }}
         run: |
-          set -eu
-          id=$(plutil -extract UUID raw "$RUNNER_TEMP/check.plist")
-          name=$(plutil -extract Name raw "$RUNNER_TEMP/check.plist")
-          for dir in "$HOME/Library/Developer/Xcode/UserData/Provisioning Profiles" "$HOME/Library/MobileDevice/Provisioning Profiles"; do
-            mkdir -p "$dir"
-            cp "$RUNNER_TEMP/check.mobileprovision" "$dir/$id.mobileprovision"
-          done
-          for spec in "$name" "$id"; do
-            echo "Testing $spec"
-            xcodebuild -project Sarf.xcodeproj -scheme Sarf -configuration Release -destination 'generic/platform=iOS' DEVELOPMENT_TEAM="$TEAM_ID" CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="Apple Distribution" PROVISIONING_PROFILE_SPECIFIER="$spec" build > "$RUNNER_TEMP/result" 2>&1 || grep 'error:' "$RUNNER_TEMP/result"
-          done
+          set -euo pipefail
+          : "${ISSUER:?Set APPSTORE_ISSUER_ID}" "${API_KEY_ID:?Set APPSTORE_API_KEY_ID}" "${ASC_KEY:?Set APPSTORE_API_PRIVATE_KEY}"
+          [[ "$API_KEY_ID" =~ ^[A-Za-z0-9]{10}$ ]] || { echo "Check the Key ID"; exit 1; }
+          umask 077
+          keyfile="$RUNNER_TEMP/AuthKey_$API_KEY_ID.p8"
+          trap 'rm -f "$keyfile"' EXIT
+          printf '%s\n' "$ASC_KEY" > "$keyfile"
+          unset ASC_KEY
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/Sarf.xcarchive" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" -exportPath "$RUNNER_TEMP/out" \
+            -allowProvisioningUpdates -authenticationKeyPath "$keyfile" \
+            -authenticationKeyID "$API_KEY_ID" -authenticationKeyIssuerID "$ISSUER"
+          echo "Submitted build $GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT for processing. Confirm in App Store Connect." >> "$GITHUB_STEP_SUMMARY"
