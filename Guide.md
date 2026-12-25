@@ -12,14 +12,14 @@
 
 | النوع | الاسم | المحتوى |
 | --- | --- | --- |
-| Variable | APPSTORE_ISSUER_ID | معرف الجهة المصدرة |
-| Variable | APPSTORE_API_KEY_ID | معرف مفتاح الفريق |
+| Variable | APPSTORE_ISSUER_ID | اختياري، معرف الجهة المصدرة مضبوط مسبقا لفريق صرفياتي |
+| Variable | APPSTORE_API_KEY_ID | اختياري اذا بتدخل معرف المفتاح وقت التشغيل |
 | Secret | APPSTORE_API_PRIVATE_KEY | نص ملف p8 كامل مع سطور البداية والنهاية |
 
 لا ترفع المفتاح كملف عادي ولا ترسله بالمحادثة. في هالمسار ابل تدير شهادة التوزيع، وما يحتاج ترفع ملف p12 او ملف توزيع يدوي. المفتاح المؤقت ينحذف عقب خطوة التوقيع. اذا قررت تحذف السر من GitHub عقب الرفع، بتحتاج تضيفه مرة ثانية للنسخة الياية.
 
 ## الرفع
 
-على الفرع الرئيسي من [Sarf TestFlight](https://github.com/a7ec/Sarf/actions/workflows/testflight.yml) اختر Run workflow وفعّل خيار الرفع. بعد الرفع تريا المعالجة من [App Store Connect](https://appstoreconnect.apple.com/apps) ثم صرفياتي ثم TestFlight. راجع اي متطلبات امتثال تظهر لك. ضيف النسخة لمجموعة الاختبار الداخلي اذا احتجت، وتاكد من اعضاء اي مجموعة عندها توزيع تلقائي قبل الرفع.
+على الفرع الرئيسي من [Sarf TestFlight](https://github.com/a7ec/Sarf/actions/workflows/testflight.yml) اختر Run workflow وحط Key ID في خانته اذا ما حفظته في المتغيرات، وفعّل خيار الرفع. بعد الرفع تريا المعالجة من [App Store Connect](https://appstoreconnect.apple.com/apps) ثم صرفياتي ثم TestFlight. راجع اي متطلبات امتثال تظهر لك. ضيف النسخة لمجموعة الاختبار الداخلي اذا احتجت، وتاكد من اعضاء اي مجموعة عندها توزيع تلقائي قبل الرفع.
 
 [التوقيع السحابي من ابل](https://developer.apple.com/videos/play/wwdc2021/10204/) · [الاختبار الداخلي](https://developer.apple.com/help/app-store-connect/test-a-beta-version/add-internal-testers/)

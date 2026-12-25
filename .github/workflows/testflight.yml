@@ -2,6 +2,10 @@ name: Sarf TestFlight
 on:
   workflow_dispatch:
     inputs:
+      key_id:
+        description: Apple Key ID (10 characters, optional if set in Actions variables). Never paste a private key here.
+        type: string
+        required: false
       upload:
         description: Sign and submit Sarf to TestFlight internal testing only
         type: boolean
@@ -34,8 +38,8 @@ jobs:
       - name: Sign with Apple and submit the internal build
         if: inputs.upload
         env:
-          ISSUER: ${{ vars.APPSTORE_ISSUER_ID }}
-          API_KEY_ID: ${{ vars.APPSTORE_API_KEY_ID }}
+          ISSUER: ${{ vars.APPSTORE_ISSUER_ID || 'd2bd1afc-f32c-450a-998d-4ec7ae6e9eb3' }}
+          API_KEY_ID: ${{ inputs.key_id || vars.APPSTORE_API_KEY_ID }}
           ASC_KEY: ${{ secrets.APPSTORE_API_PRIVATE_KEY }}
         run: |
           set -euo pipefail
