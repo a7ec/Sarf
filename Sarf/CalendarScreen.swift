@@ -5,7 +5,14 @@ struct CalendarScreen: View {
     @Environment(\.accessibilityReduceMotion) private var reduce
     @State private var month = Month(Date())
     @State private var data = [Expense]()
-    @State private var currency = "AED"
+    @AppStorage("currency") private var currency = "AED"
+    @AppStorage("grid") private var grid = false
+    @State private var rates = Rates.cached
+    @State private var query = ""
+    @State private var filterCode = ""
+    @State private var source = 0
+    @State private var category = 0
+    @State private var search = false
     @State private var sort = 0
     @State private var editor: Expense?
     @State private var guide = false
@@ -21,7 +28,7 @@ struct CalendarScreen: View {
         Array(Set(data.filter{$0.date.hasPrefix(month.prefix)}.map(\.currency))).sorted()
     }
     private func rows(_ m: Month,_ code: String) -> [Expense] {
-        data.filter{$0.currency == code && $0.date.hasPrefix(m.prefix)}.sorted{$0.date+$0.time > $1.date+$1.time}
+        data.filter{$0.date.hasPrefix(m.prefix)}.sorted{$0.date+$0.time > $1.date+$1.time}
     }
     private var list: [Expense] { rows(month,currency) }
     private var motion: Animation? { reduce ? nil : .spring(duration:0.4,bounce:0.08) }
@@ -33,6 +40,14 @@ struct CalendarScreen: View {
                     header
                     summary(width)
                     book(width)
+                    Button(tr(5)) {
+                        let now = Month(current)
+                        turn((now.year-month.year)*12+now.number-month.number)
+                    }.font(.subheadline.weight(.medium)).padding(.horizontal,22).frame(height:42)
+                        .background(Color(white:0.956),in:RoundedRectangle(cornerRadius:13))
+                        .opacity(month == Month(current) ? 0 : 1)
+                        .disabled(month == Month(current) || old != nil)
+                        .accessibilityHidden(month == Month(current)).padding(.top,22)
                     transactions(width)
                 }.frame(width:width).frame(maxWidth:.infinity)
             }
@@ -42,7 +57,7 @@ struct CalendarScreen: View {
                     if let day = selected, let anchor = frames[day] {
                         let rect = proxy[anchor]
                         let items = list.filter{$0.date == month.key(day)}
-                        Receipt(day:day,month:month,items:items,code:currency,center:CGPoint(x:rect.midX,y:rect.midY),width:width*0.91,screen:proxy.size) { row in
+                        Receipt(rates:rates,day:day,month:month,items:items,code:currency,center:CGPoint(x:rect.midX,y:rect.midY),width:width*0.91,screen:proxy.size) { row in
                             withAnimation(motion) { selected = nil }
                             if let row { editor = row }
                         }
@@ -56,21 +71,23 @@ struct CalendarScreen: View {
             Editor(item) { fresh,row in
                 data = fresh
                 if let row, let d = Month.stamp.date(from:row.date+" "+row.time) {
-                    month = Month(d); currency = row.currency
+                    month = Month(d)
                 }
                 chooseCurrency()
             }
         }
-        .sheet(isPresented:$guide) { Guide() }
+        .sheet(isPresented:$guide) { Preferences(currency:$currency,rates:rates) }
+        .environment(\.merchantColors,Expense.palette(data))
+        .task(id:data.contains { $0.currency != currency }) { if data.contains(where:{ $0.currency != currency }) { rates = await Rates.updated() } }
         .task { await reload() }
         .onReceive(NotificationCenter.default.publisher(for:.sarfChanged)) { _ in Task { await reload() } }
-        .onChange(of:phase) { _,state in if state == .active { Task { await reload() } } }
-        .alert("تعذرت قراءة الصرفيات",isPresented:Binding(get:{!error.isEmpty},set:{_ in error=""})) {
-            Button("حاول مرة ثانية") { Task { await reload() } }
+        .onChange(of:phase) { _,state in if state == .active { Task { await reload(); if data.contains(where:{ $0.currency != currency }) { rates = await Rates.updated() } } } }
+        .alert(tr(39),isPresented:Binding(get:{!error.isEmpty},set:{_ in error=""})) {
+            Button(tr(40)) { Task { await reload() } }
         } message: { Text(error) }
     }
     func chooseCurrency() {
-        if let code = currencies.first, !currencies.contains(currency) { currency = code }
+        if !currencies.contains(filterCode) { filterCode = "" }
     }
     @MainActor func reload() async {
         do {
@@ -84,32 +101,28 @@ struct CalendarScreen: View {
     }
     var header: some View {
         HStack {
-            Button { add() } label: { Image(systemName:"plus").frame(width:44,height:44) }.accessibilityLabel("اضافة صرفية")
+            Button { add() } label: { Image(systemName:"plus").frame(width:44,height:44) }.accessibilityLabel(tr(20))
             Spacer()
-            Button { guide = true } label: { Image(systemName:"info.circle").frame(width:44,height:44) }.accessibilityLabel("ربط الاختصارات")
+            Button { guide = true } label: { Image(systemName:"gearshape").frame(width:44,height:44) }.accessibilityLabel(tr(1))
         }.foregroundStyle(.secondary).padding(.horizontal,-14)
-        .overlay(Text("صرفياتي").font(.system(size:19,weight:.semibold))).disabled(old != nil)
+        .overlay(Text(tr(0)).font(.system(size:19,weight:.semibold))).disabled(old != nil)
     }
     func add() {
         let d = Month(current) == month ? Date() : month.start
         editor = Expense(id:"",merchant:"",units:0,currency:currency,date:month.key(Month.calendar.component(.day,from:d)),time:String(Month.stamp.string(from:Date()).suffix(5)),category:"",automatic:false)
     }
     func summary(_ width: CGFloat) -> some View {
-        let m = old ?? month
-        let code = old == nil ? currency : oldCurrency
-        let total = rows(m,code).reduce(Int64(0)){$0+$1.units}
+        let total = rates.total(list,currency)
+        let estimate = list.contains { $0.currency != currency }
         return VStack(spacing:4) {
             HStack(alignment:.firstTextBaseline,spacing:7) {
-                Text(Expense.amount(total,code)).font(.system(size:width*0.137,weight:.semibold)).monospacedDigit()
-                    .contentTransition(.numericText(value:Double(total)))
-                Text(symbol(code)).font(.title2.weight(.semibold))
-            }.lineLimit(1).minimumScaleFactor(0.47).animation(reduce ? nil : .easeInOut(duration:0.38),value:total)
-            HStack {
-                Text("مجموع صرفيات "+m.name).contentTransition(.opacity)
-                if currencies.count>1 {
-                    Menu(code) { ForEach(currencies,id:\.self) { c in Button(c){ currency=c } } }
-                }
-            }.font(.system(size:14)).foregroundStyle(.secondary)
+                Text(total.map { money($0,currency) } ?? "—")
+                    .font(.system(size:width*0.137,weight:.semibold)).monospacedDigit()
+                    .contentTransition(.numericText(value:total ?? 0))
+                Text(symbol(currency)).font(.title2.weight(.semibold))
+            }.lineLimit(1).minimumScaleFactor(0.35).animation(reduce ? nil : .easeOut(duration:0.21),value:total)
+            Text(month.localizedName + (total == nil ? " · " + tr(38) : estimate ? " · ≈ " + rates.dateText : ""))
+                .font(.system(size:14)).foregroundStyle(.secondary)
         }.padding(.top,width*0.055).padding(.bottom,width*0.14)
     }
     func turn(_ n: Int) {
@@ -171,56 +184,82 @@ struct CalendarScreen: View {
         })
     }
     func subtitle(_ e: Expense, single: Bool) -> String {
-        let date = String(e.date.suffix(2)) + " " + month.name
+        let date = String(e.date.suffix(2)) + " " + month.localizedName
         return single ? date + " · " + e.time : date
     }
-    func transactions(_ width: CGFloat) -> some View {
-        let days = Dictionary(grouping:list,by: \.date)
-        let dates = days.keys.sorted{sort == 2 ? $0<$1 : $0>$1}
-        let groups = sort == 1 ? list.sorted{$0.units>$1.units}.map{[$0]} : dates.compactMap{days[$0]}
-        return VStack(spacing:5) {
-            HStack {
-                Text("صرفيات الشهر").font(.headline)
-                Spacer()
-                Menu {
-                    Picker("ترتيب",selection:$sort) {
-                        Text("الاحدث").tag(0); Text("الاعلى مبلغا").tag(1); Text("الاقدم").tag(2)
-                    }
-                } label: {
-                    HStack { Text(["الاحدث","الاعلى","الاقدم"][sort]); Image(systemName:"chevron.down").font(.caption2) }
-                        .font(.footnote).foregroundStyle(.secondary).padding(.horizontal,12).padding(.vertical,7).background(Color(white:0.965),in:Capsule())
-                }
-            }.padding(.bottom,5)
-            if groups.isEmpty {
-                Text("ما عندك صرفيات في هالشهر").foregroundStyle(.secondary).padding(.top)
-                Button("ربط Apple Pay بالاختصارات") { guide = true }.foregroundStyle(.blue).padding()
+    private var filtered: [Expense] {
+        let items = list.filter { row in
+            (source == 0 || row.automatic == (source == 1)) &&
+            (filterCode.isEmpty || row.currency == filterCode) &&
+            (category == 0 || Badge(entry:row,size:30).index == category) &&
+            (query.isEmpty || row.merchant.localizedCaseInsensitiveContains(query))
+        }
+        return items.sorted { a,b in
+            switch sort {
+            case 1,3:
+                let x = rates.convert(a,to:currency), y = rates.convert(b,to:currency)
+                if let x,let y { return sort == 1 ? x > y : x < y }
+                return x != nil
+            case 2: return a.date+a.time < b.date+b.time
+            case 4: return a.merchant.localizedStandardCompare(b.merchant) == .orderedAscending
+            default: return a.date+a.time > b.date+b.time
             }
-            ForEach(groups.indices,id:\.self) { i in
-                let group = groups[i]
-                if let first = group.first {
-                    Button {
-                        if group.count == 1 { editor = first }
-                        else { withAnimation(motion) { selected = Int(first.date.suffix(2)) } }
-                    } label: {
-                        HStack(spacing:14) {
-                            ZStack {
-                                ForEach(Array(group.prefix(3).indices.reversed()),id:\.self) { j in
-                                    Badge(entry:group[j],size:33).offset(x:CGFloat(j)*4,y:CGFloat(j)*(-4))
-                                }
-                            }
-                            VStack(alignment:.leading,spacing:2) {
-                                Text(group.count == 1 ? first.merchant : String(group.count)+" صرفيات").font(.subheadline.weight(.semibold)).lineLimit(1)
-                                Text(subtitle(first,single:group.count == 1)).font(.caption).foregroundStyle(.secondary)
-                            }
-                            Spacer(minLength:0)
-                            Text(Expense.amount(group.reduce(0){$0+$1.units},currency)+" "+symbol(currency)).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.6)
-                        }.frame(minHeight:44).contentShape(Rectangle())
-                    }
-                }
-            }
-            if month != Month(current) { Button("الرجوع للشهر الحالي"){ month=Month(current);chooseCurrency() }.padding() }
-        }.padding(.top,width*0.11).padding(.bottom,22).disabled(old != nil)
+        }
     }
+    var filters: some View {
+        Menu {
+            Picker(tr(8),selection:$sort) {
+                ForEach(0..<5,id:\.self) { Text(tr(9+$0)).tag($0) }
+            }
+            Picker(tr(14),selection:$source) {
+                ForEach(0..<3,id:\.self) { Text(tr(15+$0)).tag($0) }
+            }
+            Picker(tr(2),selection:$filterCode) {
+                Text(tr(15)).tag("")
+                ForEach(currencies,id:\.self) { Text($0).tag($0) }
+            }
+            Picker(tr(18),selection:$category) {
+                ForEach(categories.indices,id:\.self) { Text($0 == 0 ? tr(15) : tr(29+$0)).tag($0) }
+            }
+            Button(tr(19)) { source=0; category=0; filterCode=""; query=""; sort=0 }
+        } label: {
+            Image(systemName:source != 0 || category != 0 || !filterCode.isEmpty ? "line.3.horizontal.decrease.circle.fill" : "line.3.horizontal.decrease.circle").frame(width:40,height:44)
+        }
+    }
+    func transactions(_ width: CGFloat) -> some View {
+        let items = filtered
+        return VStack(spacing:9) {
+            HStack(spacing:2) {
+                Text(tr(6)).font(.headline).lineLimit(1).minimumScaleFactor(0.65)
+                Spacer()
+                Button { search.toggle(); if !search { query="" } } label: { Image(systemName:"magnifyingglass").frame(width:38,height:44) }
+                filters
+                Button { withAnimation(reduce ? nil : .easeInOut(duration:0.18)) { grid.toggle() } } label: {
+                    Image(systemName:grid ? "list.bullet" : "square.grid.3x3").frame(width:40,height:44)
+                }
+            }
+            if search { TextField(tr(13),text:$query).textFieldStyle(.roundedBorder) }
+            if items.isEmpty { Text(tr(7)).foregroundStyle(.secondary).padding(.top) }
+            LazyVGrid(columns:Array(repeating:GridItem(.flexible(),spacing:8),count:grid ? 3 : 1),spacing:10) {
+                ForEach(items) { item in
+                    Button { editor=item } label: {
+                        let layout = grid ? AnyLayout(VStackLayout(spacing:5)) : AnyLayout(HStackLayout(spacing:12))
+                        layout {
+                            Badge(entry:item,size:grid ? 40 : 35)
+                            VStack(alignment:grid ? .center : .leading,spacing:2) {
+                                Text(item.merchant).font(.subheadline.weight(.semibold))
+                                Text(subtitle(item,single:!grid)).font(.caption).foregroundStyle(.secondary)
+                            }
+                            if !grid { Spacer(minLength:0) }
+                            Text(item.price).font(.subheadline.weight(.semibold)).minimumScaleFactor(0.6).layoutPriority(1)
+                        }.lineLimit(1).padding(grid ? 9 : 3).frame(maxWidth:.infinity,minHeight:grid ? 122 : 48)
+                            .background(Color(white:grid ? 0.968 : 1),in:RoundedRectangle(cornerRadius:18)).contentShape(Rectangle())
+                    }
+                }
+            }
+        }.padding(.top,10).padding(.bottom,22).disabled(old != nil)
+    }
+
 }
 
 struct DayFrames: PreferenceKey {
@@ -240,17 +279,18 @@ struct MonthSheet: View {
     var body: some View {
         VStack(spacing:0) {
             HStack(spacing:0) {
-                Text(month.name).font(.headline).padding(.leading,8)
+                Text(month.localizedName).font(.headline).padding(.leading,8)
                 Text(String(month.year)).foregroundStyle(.secondary).padding(.leading,6)
                 Spacer()
                 ForEach([-1,1],id:\.self) { n in
                     Button { turn(n) } label: {
                         Image(systemName:n<0 ? "chevron.left":"chevron.right").font(.body).foregroundStyle(.secondary).frame(width:44,height:44)
-                    }.accessibilityLabel(n<0 ? "الشهر السابق":"الشهر التالي")
+                    }.accessibilityLabel(month.next(n).localizedName)
                 }
             }.frame(height:44)
             HStack(spacing:0) {
-                ForEach(["الاثنين","الثلاثاء","الاربعاء","الخميس","الجمعة","السبت","الاحد"],id:\.self) { name in
+                ForEach(0..<7,id:\.self) { dayIndex in
+                    let name = weekdayNames[dayIndex]
                     Text(name).font(.system(size:width*0.032)).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7).frame(maxWidth:.infinity)
                 }
             }.frame(height:width*0.085)
@@ -289,7 +329,7 @@ struct MonthSheet: View {
         } else {
             let key = month.key(day)
             let group = entries[key] ?? []
-            let title = [String(day),month.name,String(group.count),"صرفيات"].joined(separator:" ")
+            let title = [String(day),month.localizedName,String(group.count),tr(6)].joined(separator:" ")
             let label = face(day,group,today == key)
             Button(action: { choose(day) }, label: { label })
                 .disabled(group.isEmpty)
@@ -323,6 +363,7 @@ struct PaperTurn: AnimatableModifier {
 }
 
 struct Receipt: View {
+    let rates: Rates
     let day: Int
     let month: Month
     let items: [Expense]
@@ -341,9 +382,9 @@ struct Receipt: View {
             Color.black.opacity(0.154).ignoresSafeArea().onTapGesture { close(nil) }
             VStack(spacing:0) {
                 HStack {
-                    Text(String(day)+" "+month.name)
+                    Text(String(day)+" "+month.localizedName)
                     Spacer()
-                    Text(Expense.amount(items.reduce(0){$0+$1.units},code)+" "+symbol(code))
+                    Text(rates.total(items,code).map { (items.contains(where:{$0.currency != code}) ? "≈ " : "") + money($0,code)+" "+symbol(code) } ?? "—")
                 }.font(.headline).lineLimit(1).minimumScaleFactor(0.6).frame(height:48)
                 Divider()
                 ScrollView {
@@ -367,7 +408,7 @@ struct Receipt: View {
             .transition(.scale(scale:0.04,anchor:UnitPoint(x:x/screen.width,y:y/screen.height)).combined(with:.opacity))
             Button { close(nil) } label: {
                 Text(String(day)).font(.subheadline.bold()).foregroundStyle(.white).frame(width:34,height:34).background(.black,in:Circle()).padding(6).background(.white,in:Circle())
-            }.position(x:x,y:y).accessibilityLabel("اغلاق")
+            }.position(x:x,y:y).accessibilityLabel(tr(21))
         }
     }
 }

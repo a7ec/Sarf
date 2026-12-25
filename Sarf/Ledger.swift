@@ -22,10 +22,35 @@ struct Expense: Codable, Sendable {
     var category: String
     var automatic: Bool
 
-    static let scales: [String: Int64] = [
-        "AED":100, "EUR":100, "USD":100, "SAR":100, "GBP":100,
-        "QAR":100, "CHF":100, "TRY":100, "BHD":1000, "OMR":1000, "KWD":1000, "JPY":1
-    ]
+    static let scales: [String:Int64] = {
+        var codes = Set(Locale.commonISOCurrencyCodes)
+        codes.formUnion(["XCG","ZWG","SLE","VES","VED","MRU","STN","ANG","XCD","XPF","XOF","XAF","XCG","ZWG","SHP","FKP","KPW","IRR","SYP","CUP","ERN","SOS","SSP","TMT","YER","AFN","SDG","MVR","BTN","AED"])
+        codes.subtract(["ILS","XXX","XTS","XAU","XAG","XPD","XPT"])
+        var result = Dictionary(uniqueKeysWithValues:codes.map { ($0,Int64(100)) })
+        for code in "BIF CLP DJF GNF ISK JPY KMF KRW PYG RWF UGX VND VUV XAF XOF XPF".split(separator:" ") { result[String(code)] = 1 }
+        for code in ["BHD","IQD","JOD","KWD","LYD","OMR","TND"] { result[code] = 1000 }
+        return result
+    }()
+    var value: Double { Double(units) / Double(Self.scales[currency] ?? 100) }
+    var colorKey: String {
+        String(date.prefix(7)) + "|" + merchant.trimmingCharacters(in:.whitespacesAndNewlines).lowercased()
+    }
+    static func palette(_ rows: [Expense]) -> [String:Double] {
+        var colors = [String:Double]()
+        var used = [String:Set<Int>]()
+        for row in rows.reversed() {
+            let key = row.colorKey
+            if colors[key] != nil { continue }
+            let month = String(row.date.prefix(7))
+            var hue = key.utf8.reduce(0) { ($0 * 131 + Int($1)) % 36000 }
+            if used[month, default:[]].count < 36000 {
+                while used[month, default:[]].contains(hue) { hue = (hue+13751)%36000 }
+            }
+            used[month, default:[]].insert(hue)
+            colors[key] = Double(hue)/36000
+        }
+        return colors
+    }
     static func captured(amount: Double, merchant: String?, code: String, now: Date = Date()) throws -> Expense {
         let c = code.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
         guard let scale = scales[c] else { throw LedgerError.currency }
@@ -175,5 +200,24 @@ enum AmountPad {
             guard text[point...].count <= digits else { return text }
         } else if text.count >= 9 { return text }
         return text == "0" ? key : text + key
+    }
+}
+
+struct Rates: Codable, Sendable {
+    let time_last_update_unix: Double
+    let rates: [String:Double]
+    func convert(_ item: Expense, to code: String) -> Double? {
+        if item.currency == code { return item.value }
+        guard let a = rates[item.currency], let b = rates[code], a > 0, b > 0 else { return nil }
+        let amount = item.value / a * b
+        return amount.isFinite ? amount : nil
+    }
+    func total(_ items: [Expense], _ code: String) -> Double? {
+        var sum = 0.0
+        for item in items {
+            guard let amount = convert(item,to:code) else { return nil }
+            sum += amount
+        }
+        return sum
     }
 }

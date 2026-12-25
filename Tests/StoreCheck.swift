@@ -55,6 +55,15 @@ struct StoreCheck {
         precondition(enter("0001.2345","OMR") == "1.234")
         precondition(enter("12.","JPY") == "12")
         precondition(AmountPad.press("delete",on:"1.2",code:"EUR") == "1.")
+        precondition(Expense.scales.count >= 150 && Expense.scales["ILS"] == nil)
+        let fx = Rates(time_last_update_unix:0,rates:["EUR":1,"AED":4,"OMR":0.5])
+        precondition(abs((fx.total([payment,omr],"AED") ?? 0) - 80.8) < 0.00001)
+        precondition(fx.total([payment],"JPY") == nil)
+        precondition(fx.total([payment],"EUR") == 19.95)
+        var another = payment
+        another.merchant = "Other"
+        let colors = Expense.palette([another,payment,payment])
+        precondition(colors.count == 2 && colors[another.colorKey] != colors[payment.colorKey])
         print("Store checks passed")
     }
 }
