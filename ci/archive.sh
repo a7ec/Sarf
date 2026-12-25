@@ -18,8 +18,8 @@ python3 - "$app" <<'PY'
 import pathlib, sys
 app = pathlib.Path(sys.argv[1])
 metadata = (app / 'Metadata.appintents').rglob('*')
-assert any(f.is_file() and b'LogExpenseIntent' in f.read_bytes() for f in metadata)
-print('Verified iPhone archive, Sarf ID, build number, resources, arm64 and LogExpenseIntent')
+assert any(f.is_file() and b'WalletExpenseIntent' in f.read_bytes() for f in metadata)
+print('Verified iPhone archive, Sarf ID, build number, resources, arm64 and WalletExpenseIntent')
 PY
 python3 ci/export_options.py
 plutil -lint "$RUNNER_TEMP/ExportOptions.plist"
