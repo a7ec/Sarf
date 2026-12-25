@@ -114,6 +114,8 @@ struct CalendarScreen: View {
     func summary(_ width: CGFloat) -> some View {
         let total = rates.total(list,currency)
         let estimate = list.contains { $0.currency != currency }
+        let caption = tr(6) + " · " + month.localizedName
+        let suffix: String = total == nil ? " · " + tr(38) : (estimate ? " · ≈ " + rates.dateText : "")
         return VStack(spacing:4) {
             HStack(alignment:.firstTextBaseline,spacing:7) {
                 Text(total.map { money($0,currency) } ?? "—")
@@ -121,7 +123,7 @@ struct CalendarScreen: View {
                     .contentTransition(.numericText(value:total ?? 0))
                 Text(symbol(currency)).font(.title2.weight(.semibold))
             }.lineLimit(1).minimumScaleFactor(0.35).animation(reduce ? nil : .easeOut(duration:0.21),value:total)
-            Text(tr(6) + " · " + month.localizedName + (total == nil ? " · " + tr(38) : estimate ? " · ≈ " + rates.dateText : ""))
+            Text(caption + suffix)
                 .font(.system(size:14)).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.65)
         }.padding(.top,width*0.055).padding(.bottom,width*0.14)
     }
