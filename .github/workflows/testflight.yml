@@ -18,7 +18,7 @@ concurrency:
 
 jobs:
   archive:
-    if: github.ref_name == github.event.repository.default_branch && github.ref_type == 'branch' && (github.event_name == 'workflow_dispatch' || github.event.before == 'b435858119bac1ad13717f72a9177af360cff6a3')
+    if: github.ref_name == github.event.repository.default_branch && github.ref_type == 'branch' && (github.event_name == 'workflow_dispatch' || github.event.before == 'ffc1762eabc9406d77c2db25badc2b7fcfeb0ba3')
     environment: testflight
     runs-on: macos-26
     timeout-minutes: 30
@@ -50,7 +50,7 @@ jobs:
       - name: Archive and validate Sarf
         run: bash ci/archive.sh
       - name: Publish only the public signing request to the signing branch
-        if: inputs.upload || (github.event_name == 'push' && github.event.before == 'b435858119bac1ad13717f72a9177af360cff6a3' && github.run_attempt == 1)
+        if: inputs.upload || (github.event_name == 'push' && github.event.before == 'ffc1762eabc9406d77c2db25badc2b7fcfeb0ba3' && github.run_attempt == 1)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -67,7 +67,7 @@ jobs:
             -f branch="$SIGNING_REF" -f message="Sarf internal distribution public CSR $REQUEST_ID" \
             -f content="$(base64 < public.csr | tr -d '\n')" --silent
       - name: Wait for the Apple-issued profile and match its signing identity
-        if: inputs.upload || (github.event_name == 'push' && github.event.before == 'b435858119bac1ad13717f72a9177af360cff6a3' && github.run_attempt == 1)
+        if: inputs.upload || (github.event_name == 'push' && github.event.before == 'ffc1762eabc9406d77c2db25badc2b7fcfeb0ba3' && github.run_attempt == 1)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -113,7 +113,7 @@ jobs:
           cmp requested.pub issued.pub
           echo "Matched Apple-issued signing certificate to the public request"
       - name: Prepare temporary keychain and sign the release
-        if: inputs.upload || (github.event_name == 'push' && github.event.before == 'b435858119bac1ad13717f72a9177af360cff6a3' && github.run_attempt == 1)
+        if: inputs.upload || (github.event_name == 'push' && github.event.before == 'ffc1762eabc9406d77c2db25badc2b7fcfeb0ba3' && github.run_attempt == 1)
         run: |
           set -euo pipefail
           umask 077
@@ -146,7 +146,7 @@ jobs:
           test "$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")" = "$BUNDLE_ID"
           test -s "$app/embedded.mobileprovision"
       - name: Submit manually signed iPhone build to TestFlight
-        if: inputs.upload || (github.event_name == 'push' && github.event.before == 'b435858119bac1ad13717f72a9177af360cff6a3' && github.run_attempt == 1)
+        if: inputs.upload || (github.event_name == 'push' && github.event.before == 'ffc1762eabc9406d77c2db25badc2b7fcfeb0ba3' && github.run_attempt == 1)
         env:
           ISSUER: ${{ vars.APPSTORE_ISSUER_ID || 'd2bd1afc-f32c-450a-998d-4ec7ae6e9eb3' }}
           API_KEY_ID: ${{ vars.APPSTORE_API_KEY_ID || 'UHXD3JTH49' }}
