@@ -1,0 +1,131 @@
+import Foundation
+
+enum LedgerError: LocalizedError {
+    case amount, currency, record, missing
+    var errorDescription: String? {
+        switch self {
+        case .amount: return "تاكد من المبلغ وعدد الخانات العشرية"
+        case .currency: return "اكتب رمز العملة مثل AED او EUR"
+        case .record: return "بيانات الصرفية غير صالحة"
+        case .missing: return "الصرفية غير موجودة"
+        }
+    }
+}
+
+struct Expense: Codable, Sendable {
+    var id: String
+    var merchant: String
+    var units: Int64
+    var currency: String
+    var date: String
+    var time: String
+    var category: String
+    var automatic: Bool
+
+    static let scales: [String: Int64] = [
+        "AED":100, "EUR":100, "USD":100, "SAR":100, "GBP":100,
+        "QAR":100, "CHF":100, "TRY":100, "BHD":1000, "OMR":1000, "KWD":1000, "JPY":1
+    ]
+    static func captured(amount: Double, merchant: String?, code: String, now: Date = Date()) throws -> Expense {
+        let c = code.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
+        guard let scale = scales[c] else { throw LedgerError.currency }
+        let scaled = amount * Double(scale)
+        guard scaled.isFinite, scaled >= 0.5, amount < 1_000_000_000,
+              abs(scaled - scaled.rounded()) < 0.00025 else { throw LedgerError.amount }
+        let name = (merchant ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.calendar = Calendar(identifier: .gregorian)
+        f.timeZone = .current
+        f.dateFormat = "yyyy-MM-dd HH:mm"
+        let stamp = f.string(from: now)
+        return Expense(id: UUID().uuidString, merchant: name.isEmpty ? "متجر غير محدد" : String(name.prefix(100)),
+                       units: Int64(scaled.rounded()), currency: c, date: String(stamp.prefix(10)),
+                       time: String(stamp.suffix(5)), category: "", automatic: true)
+    }
+
+    func validate() throws {
+        guard UUID(uuidString: id) != nil,
+              !merchant.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+              merchant.count <= 100, let scale = Self.scales[currency],
+              units > 0, units < scale * 1_000_000_000,
+              ["", "cup", "cart", "car", "food", "fuel", "shop", "play", "other"].contains(category)
+        else { throw LedgerError.record }
+        let fmt = DateFormatter()
+        fmt.locale = Locale(identifier: "en_US_POSIX")
+        fmt.calendar = Calendar(identifier: .gregorian)
+        fmt.timeZone = TimeZone(secondsFromGMT: 0)
+        fmt.dateFormat = "yyyy-MM-dd HH:mm"
+        let input = date + " " + time
+        guard let dt = fmt.date(from: input), fmt.string(from: dt) == input, date >= "1900-01-01"
+        else { throw LedgerError.record }
+    }
+}
+
+struct LedgerRequest: Decodable, Sendable {
+    let op: String
+    let row: Expense?
+}
+
+// The intent belongs to the application target. All writes go through the same actor.
+actor Ledger {
+    static let shared = Ledger()
+    private let customFile: URL?
+    init(file: URL? = nil) { customFile = file }
+
+    private func path() throws -> URL {
+        if let file = customFile { return file }
+        let dir = try FileManager.default.url(for: .applicationSupportDirectory, in: .userDomainMask,
+                                              appropriateFor: nil, create: true)
+        return dir.appendingPathComponent("expenses-v1.json")
+    }
+
+    func read() throws -> [Expense] {
+        let file = try path()
+        do {
+            return try JSONDecoder().decode([Expense].self, from: Data(contentsOf: file))
+        } catch let error as CocoaError where error.code == .fileReadNoSuchFile {
+            return []
+        }
+    }
+
+    private func store(_ rows: [Expense]) throws {
+        let data = try JSONEncoder().encode(rows)
+        #if os(iOS)
+        try data.write(to: path(), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        #else
+        try data.write(to: path(), options: .atomic)
+        #endif
+    }
+
+    func capture(_ row: Expense) throws {
+        try row.validate()
+        var rows = try read()
+        rows.insert(row, at: 0)
+        try store(rows)
+    }
+
+    func apply(_ request: LedgerRequest) throws -> [Expense] {
+        var rows = try read()
+        if request.op == "list" { return rows }
+        guard var item = request.row else { throw LedgerError.record }
+        if request.op == "save" && item.id.isEmpty {
+            item.id = UUID().uuidString
+            item.automatic = false
+            try item.validate()
+            rows.insert(item, at: 0)
+        } else {
+            guard let index = rows.firstIndex(where: { $0.id == item.id }) else { throw LedgerError.missing }
+            switch request.op {
+            case "delete": rows.remove(at: index)
+            case "save":
+                item.automatic = rows[index].automatic
+                try item.validate()
+                rows[index] = item
+            default: throw LedgerError.record
+            }
+        }
+        try store(rows)
+        return rows
+    }
+}
