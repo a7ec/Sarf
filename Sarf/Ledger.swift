@@ -153,7 +153,27 @@ struct Month: Equatable {
     }
     var name: String { Self.names[number-1] }
     var prefix: String { String(format:"%04d-%02d-",year,number) }
+    // A turn always has two leaves of exactly the same size.
+    static func gridHeight(_ width: CGFloat) -> CGFloat { max(204, width * 0.61) }
+    func rowHeight(_ width: CGFloat) -> CGFloat { Self.gridHeight(width) / CGFloat(weeks) }
     var weeks: Int { (offset+count+6)/7 }
     func next(_ n: Int) -> Month { Month(Self.calendar.date(byAdding:.month,value:n,to:start) ?? start) }
     func key(_ day: Int) -> String { prefix+String(format:"%02d",day) }
+}
+
+enum AmountPad {
+    static func press(_ key: String, on text: String, code: String) -> String {
+        if key == "delete" { return String(text.dropLast()) }
+        guard let scale = Expense.scales[code] else { return text }
+        let digits = String(scale).count - 1
+        if key == "." {
+            guard digits > 0, !text.contains(".") else { return text }
+            return text.isEmpty ? "0." : text + "."
+        }
+        guard key.count == 1, "0123456789".contains(key) else { return text }
+        if let point = text.firstIndex(of: ".") {
+            guard text[point...].count <= digits else { return text }
+        } else if text.count >= 9 { return text }
+        return text == "0" ? key : text + key
+    }
 }

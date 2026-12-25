@@ -40,6 +40,21 @@ struct StoreCheck {
         precondition(feb.count == 29 && feb.offset == 1 && feb.weeks == 5)
         precondition(feb.next(-2).key(31) == "2027-12-31")
         precondition(feb.next(-1).weeks == 6)
+        let start = Month(Month.stamp.date(from:"2027-02-01 12:00")!)
+        for (delta, count) in [(0,4),(1,5),(3,6)] {
+            let m = start.next(delta)
+            precondition(m.weeks == count)
+            for w: CGFloat in [280,330,387,395] {
+                precondition(abs(m.rowHeight(w)*CGFloat(count)-Month.gridHeight(w)) < 0.001)
+            }
+        }
+        func enter(_ keys: String, _ code: String) -> String {
+            keys.reduce("") { AmountPad.press(String($1), on:$0, code:code) }
+        }
+        precondition(enter("..125","AED") == "0.12")
+        precondition(enter("0001.2345","OMR") == "1.234")
+        precondition(enter("12.","JPY") == "12")
+        precondition(AmountPad.press("delete",on:"1.2",code:"EUR") == "1.")
         print("Store checks passed")
     }
 }

@@ -124,7 +124,7 @@ struct CalendarScreen: View {
         chooseCurrency()
         progress = 0
         Task { @MainActor in
-            await Task.yield()
+            try? await Task.sleep(for: .milliseconds(17))
             withAnimation(.linear(duration:0.75),completionCriteria:.removed) { progress = 1 } completion: {
                 old = nil
                 progress = 0
@@ -141,7 +141,7 @@ struct CalendarScreen: View {
         }
     }
     func book(_ w: CGFloat) -> some View {
-        let height = MonthSheet.height(month,w)
+        let height = MonthSheet.height(w)
         return ZStack(alignment:.top) {
             ForEach([6,3],id:\.self) { y in
                 RoundedRectangle(cornerRadius:21).fill(Color(white:0.96))
@@ -152,7 +152,7 @@ struct CalendarScreen: View {
                 let top = forward ? old : month
                 page(forward ? month : old,w,forward ? currency : oldCurrency)
                 page(top,w,forward ? oldCurrency : currency)
-                    .modifier(PaperTurn(t:forward ? progress : 1-progress,height:MonthSheet.height(top,w)))
+                    .modifier(PaperTurn(t:forward ? progress : 1-progress,height:height))
                     .zIndex(2)
             } else { page(month,w,currency) }
             HStack(spacing:0) {
@@ -166,7 +166,6 @@ struct CalendarScreen: View {
             }.padding(.horizontal,w*0.08).offset(y:-9).allowsHitTesting(false).zIndex(1)
         }.frame(width:w,height:height,alignment:.top)
         .shadow(color:.black.opacity(0.09),radius:9,y:8)
-        .animation(reduce ? nil : .easeInOut(duration:0.55),value:height)
         .simultaneousGesture(DragGesture(minimumDistance:25).onEnded { v in
             if abs(v.translation.width)>max(45,abs(v.translation.height)*1.5) { turn(v.translation.width<0 ? 1 : -1) }
         })
@@ -237,7 +236,7 @@ struct MonthSheet: View {
     let entries: [String:[Expense]]
     let turn: (Int)->Void
     let choose: (Int)->Void
-    static func height(_ m: Month,_ w: CGFloat) -> CGFloat { 74 + w*(0.085+CGFloat(m.weeks)*0.122) }
+    static func height(_ w: CGFloat) -> CGFloat { 74 + w*0.085 + Month.gridHeight(w) }
     var body: some View {
         VStack(spacing:0) {
             HStack(spacing:0) {
@@ -261,10 +260,10 @@ struct MonthSheet: View {
                     ForEach(0..<7,id:\.self) { column in
                         cell(week*7+column+1-month.offset,previous).frame(maxWidth:.infinity)
                     }
-                }.frame(height:width*0.122)
+                }.frame(height:month.rowHeight(width))
             }
         }.padding(.horizontal,width*0.04)
-        .frame(width:width,height:Self.height(month,width))
+        .frame(width:width,height:Self.height(width))
         .background(.white,in:RoundedRectangle(cornerRadius:21))
         .overlay(RoundedRectangle(cornerRadius:21).stroke(Color.black.opacity(0.08),lineWidth:0.6))
     }
@@ -307,10 +306,10 @@ struct PaperTurn: AnimatableModifier {
     var height: CGFloat
     var animatableData: CGFloat { get { t } set { t = newValue } }
     func body(content: Content) -> some View {
-        let p = min(1,max(0,t/0.67))
+        let p = min(1,max(0,t))
         let y = height*(1-p*p*(3-2*p))
         let phase = Double.pi * pow(Double(max(t,0)),1.65)
-        let depth = height * 0.53 * CGFloat(pow(max(0.0,sin(phase)),1.45))
+        let depth = height * 0.32 * CGFloat(pow(max(0.0,sin(phase)),1.45))
         let angle: CGFloat = -4.7*sin(CGFloat.pi*p)
         content.mask(alignment:.top) {
             Rectangle().frame(height:y).rotationEffect(.degrees(Double(angle)),anchor:.bottom)
@@ -318,7 +317,8 @@ struct PaperTurn: AnimatableModifier {
             RoundedRectangle(cornerRadius:14).fill(LinearGradient(colors:[Color(white:0.87),.white,.white,Color(white:0.94),Color(white:0.76)],startPoint:.top,endPoint:.bottom))
                 .frame(height:depth).shadow(color:.black.opacity(0.18),radius:6,y:5)
                 .rotationEffect(.degrees(Double(angle)),anchor:.bottom).offset(y:y-depth)
-        }.allowsHitTesting(false)
+        }.clipShape(RoundedRectangle(cornerRadius:21))
+        .allowsHitTesting(false)
     }
 }
 
