@@ -171,6 +171,10 @@ struct CalendarScreen: View {
             if abs(v.translation.width)>max(45,abs(v.translation.height)*1.5) { turn(v.translation.width<0 ? 1 : -1) }
         })
     }
+    func subtitle(_ e: Expense, single: Bool) -> String {
+        let date = String(e.date.suffix(2)) + " " + month.name
+        return single ? date + " · " + e.time : date
+    }
     func transactions(_ width: CGFloat) -> some View {
         let days = Dictionary(grouping:list,by: \.date)
         let dates = days.keys.sorted{sort == 2 ? $0<$1 : $0>$1}
@@ -207,7 +211,7 @@ struct CalendarScreen: View {
                             }
                             VStack(alignment:.leading,spacing:2) {
                                 Text(group.count == 1 ? first.merchant : String(group.count)+" صرفيات").font(.subheadline.weight(.semibold)).lineLimit(1)
-                                Text(String(first.date.suffix(2))+" "+month.name+(group.count==1 ? " · "+first.time : "")).font(.caption).foregroundStyle(.secondary)
+                                Text(subtitle(first,single:group.count == 1)).font(.caption).foregroundStyle(.secondary)
                             }
                             Spacer(minLength:0)
                             Text(Expense.amount(group.reduce(0){$0+$1.units},currency)+" "+symbol(currency)).font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.6)
@@ -264,6 +268,22 @@ struct MonthSheet: View {
         .background(.white,in:RoundedRectangle(cornerRadius:21))
         .overlay(RoundedRectangle(cornerRadius:21).stroke(Color.black.opacity(0.08),lineWidth:0.6))
     }
+    func face(_ day: Int, _ group: [Expense], _ active: Bool) -> some View {
+        let stacked: [Int] = Array((0..<min(group.count,3)).reversed())
+        return ZStack {
+            if group.isEmpty {
+                Text(String(day)).font(.system(size:width*0.041,weight:.medium))
+                    .foregroundColor(active ? .white : .black)
+                    .frame(width:31,height:31).background(Circle().fill(active ? Color.black : Color.clear))
+            } else {
+                ForEach(stacked,id:\.self) { j in
+                    let angle: Double = Double((day*11+j*16)%30-15)
+                    Badge(entry:group[j],size:width*0.079).rotationEffect(Angle.degrees(angle)).offset(x:CGFloat(j)*4)
+                }
+                Text(String(day)).font(.system(size:10,weight:.semibold)).padding(2).background(Color.white,in:Capsule()).offset(x:11,y:12)
+            }
+        }.frame(maxWidth:.infinity,maxHeight:.infinity).contentShape(Rectangle())
+    }
     @ViewBuilder func cell(_ day: Int,_ previous: Int) -> some View {
         if day<1 || day>month.count {
             Text(String(day<1 ? previous+day : day-month.count)).font(.system(size:width*0.041)).foregroundStyle(Color(white:0.75))
@@ -271,20 +291,7 @@ struct MonthSheet: View {
             let key = month.key(day)
             let group = entries[key] ?? []
             Button { choose(day) } label: {
-                ZStack {
-                    if group.isEmpty {
-                        Text(String(day)).font(.system(size:width*0.041,weight:.medium))
-                            .foregroundStyle(today==key ? Color.white:Color.black)
-                            .frame(width:31,height:31).background(today==key ? Color.black:Color.clear,in:Circle())
-                    } else {
-                        ForEach(Array(group.prefix(3).indices.reversed()),id:\.self) { j in
-                            Badge(entry:group[j],size:width*0.079)
-                                .rotationEffect(.degrees(Double((day*11+j*16)%30-15)))
-                                .offset(x:CGFloat(j)*4)
-                        }
-                        Text(String(day)).font(.system(size:10,weight:.semibold)).padding(2).background(.white,in:Capsule()).offset(x:11,y:12)
-                    }
-                }.frame(maxWidth:.infinity,maxHeight:.infinity).contentShape(Rectangle())
+                face(day,group,today == key)
             }.disabled(group.isEmpty).accessibilityLabel(String(day)+" "+month.name+"، "+String(group.count)+" صرفيات")
             .anchorPreference(key:DayFrames.self,value:.bounds){[day:$0]}
         }
@@ -298,8 +305,9 @@ struct PaperTurn: AnimatableModifier {
     func body(content: Content) -> some View {
         let p = min(1,max(0,t/0.67))
         let y = height*(1-p*p*(3-2*p))
-        let depth = height*0.53*pow(max(0,sin(.pi*pow(t,1.65))),1.45)
-        let angle: CGFloat = -4.7*sin(.pi*p)
+        let phase = Double.pi * pow(Double(max(t,0)),1.65)
+        let depth = height * 0.53 * CGFloat(pow(max(0.0,sin(phase)),1.45))
+        let angle: CGFloat = -4.7*sin(CGFloat.pi*p)
         content.mask(alignment:.top) {
             Rectangle().frame(height:y).rotationEffect(.degrees(Double(angle)),anchor:.bottom)
         }.overlay(alignment:.top) {
