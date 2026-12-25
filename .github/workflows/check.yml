@@ -13,6 +13,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Calendar logic
         run: node Tests/calendar.cjs
+      - name: Exercise calendar transitions at three phone widths
+        run: node Tests/motion.cjs
       - name: Swift store
         run: |
           swiftc -parse-as-library Sarf/Ledger.swift Tests/StoreCheck.swift -o "$RUNNER_TEMP/StoreCheck"

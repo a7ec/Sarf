@@ -7,6 +7,7 @@ struct SarfApp: App {
     var body: some Scene {
         WindowGroup {
             CalendarScreen()
+                .preferredColorScheme(.light)
                 .ignoresSafeArea(.container)
         }
     }
@@ -22,6 +23,7 @@ struct CalendarScreen: UIViewRepresentable {
             source: "window.__SARF_NATIVE__=true;", injectionTime: .atDocumentStart, forMainFrameOnly: true))
         config.userContentController.addScriptMessageHandler(context.coordinator, contentWorld: .page, name: "ledger")
         let view = WKWebView(frame: .zero, configuration: config)
+        view.overrideUserInterfaceStyle = .light
         view.scrollView.contentInsetAdjustmentBehavior = .never
         view.scrollView.backgroundColor = .systemBackground
         view.navigationDelegate = context.coordinator
