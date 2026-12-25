@@ -3,7 +3,7 @@ on:
   workflow_dispatch:
   push:
     branches: [main]
-    paths: ['.github/workflows/check.yml']
+    paths: ['.github/workflows/check.yml', 'Tests/motion.cjs', 'Sarf/Calendar.html']
 permissions:
   contents: read
 jobs:

@@ -36,7 +36,7 @@ const timeout=setTimeout(()=>{chrome.kill();process.exit(1)},30000);
 (async()=>{
  const {targetId}=await send('Target.createTarget',{url:'about:blank'});
  sessionId=(await send('Target.attachToTarget',{targetId,flatten:true})).sessionId;
- await send('Emulation.setEmulatedMedia',{features:[{name:'prefers-color-scheme',value:'dark'}]});
+ await send('Emulation.setEmulatedMedia',{features:[{name:'prefers-color-scheme',value:'dark'},{name:'prefers-reduced-motion',value:'no-preference'}]});
  await send('Page.navigate',{url:pathToFileURL('Sarf/Calendar.html').href});
  await wait("document.querySelectorAll('.day').length>0");
  for(const width of [375,393,440]){
@@ -44,7 +44,7 @@ const timeout=setTimeout(()=>{chrome.kill();process.exit(1)},30000);
   assert.equal(await js("getComputedStyle(document.documentElement).backgroundColor"),"rgb(255, 255, 255)");
   assert(await js("document.documentElement.scrollWidth<=innerWidth"));
   for(const step of [-1,1]){
-   await js('turn('+step+')');
+   console.log('Motion state',await js('turn('+step+'); [reduce(),document.getElementById("page").offsetHeight,turning,prefix()]'));
    assert(await js("!!document.querySelector('.fold')"));
    await wait("!turning && !document.querySelector('.digits b')");
    assert.equal(await js('prefix()'),step===1?'2026-12':'2026-11');
