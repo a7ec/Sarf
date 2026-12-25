@@ -1,40 +1,25 @@
-# رفع صرفياتي الى TestFlight من ويندوز
+# رفع صرفياتي الى TestFlight
 
-النسخة مجهزة للاختبار الداخلي. ارفع محتويات المجلد بعد فك الضغط الى جذر مستودع GitHub خاص. تاكد ان مجلد .github ظاهر في الجذر ويا Sarf.xcodeproj. ما فيه رفع تلقائي عند كل تعديل.
+المعرف المسجل هو dev.a7med.sarf. المشروع مخصص للايفون والتوقيع السحابي عبر Xcode. المسار يرفع نسخة للاختبار الداخلي فقط. ما يضيف مختبرين ولا يقدم التطبيق للنشر العام.
 
-## فحص اولي بدون مفاتيح
+## فحص بدون توقيع
 
-من Actions اختار Sarf TestFlight ثم Run workflow. خل خيار الرفع بدون علامة. بيشتغل فحص التقويم والتخزين وبناء نسخة ايفون بدون توقيع. فحص Sarf iOS check المنفصل يجرب بناء المحاكي.
+شغل Sarf iOS check من Actions لفحص المحاكي والارشيف ووجود اجراء سجل صرفية. تقدر تختار Sarf TestFlight من الفرع الرئيسي بدون تفعيل الرفع اذا تبا تختبر تجهيز الارشيف فقط.
 
-## اعداد ابل لمرة وحدة
+## اعداد التوقيع
 
-1. سجل Bundle ID خاص بصرفياتي في [حساب المطور](https://developer.apple.com/account/resources/identifiers/list). استخدم معرف فريد من حسابك، واحرص على فصله عن تطبيقاتك الثانية.
-2. من [App Store Connect](https://appstoreconnect.apple.com/apps) اختار اضافة تطبيق iOS واختار نفس المعرف. استخدم الاسم المتاح واللغة العربية وSKU فريد.
-3. جهز [ملف توزيع App Store Connect](https://developer.apple.com/account/resources/profiles/list) خاص بالمعرف وبشهادة Apple Distribution اللي عندك مفتاحها الخاص. اذا عندك شهادة توزيع للفريق تقدر تستخدمها اذا كانت سارية، وملف التوزيع لازم يطابق التطبيق اليديد.
-4. استخدم مفتاح فريق App Store Connect API بصلاحيات تنزيل ملف التوزيع ورفع نسخة الاختبار. ملف الشهادة p12 لازم يحتوي الشهادة والمفتاح الخاص. لا تحط الملفات او كلمات المرور في المحادثة او الكود او التعليقات.
+تاكد ان سجل صرفياتي في App Store Connect يستخدم المعرف المسجل. استخدم مفتاح فريق App Store Connect API مصرح له بالتوقيع السحابي ورفع التطبيق، في بيئة testflight او اعدادات Actions الخاصة بالمستودع. خل الوصول مقتصر على الفرع الرئيسي الموثوق.
 
-## ربط المستودع
+| النوع | الاسم | المحتوى |
+| --- | --- | --- |
+| Variable | APPSTORE_ISSUER_ID | معرف الجهة المصدرة |
+| Variable | APPSTORE_API_KEY_ID | معرف مفتاح الفريق |
+| Secret | APPSTORE_API_PRIVATE_KEY | نص ملف p8 كامل مع سطور البداية والنهاية |
 
-في Settings افتح Environments وانشئ بيئة testflight. حدد الفرع الافتراضي للنشر وخل التغييرات اللي تشغلها من مصدر موثوق. اضف القيم التالية في هالبيئة. اذا كانت موجودة على مستوى المستودع تقدر تستخدمها بدون تكرارها.
-
-| Variables | القيمة |
-| --- | --- |
-| APPLE_TEAM_ID | معرف فريق المطور من عشر خانات |
-| SARF_BUNDLE_ID | معرف تطبيق صرفياتي في ابل |
-| SARF_PROFILE_NAME | اسم ملف التوزيع مثل ما يظهر في حساب المطور بدون امتداد |
-| APPSTORE_ISSUER_ID | Issuer ID لفريق App Store Connect |
-| APPSTORE_API_KEY_ID | Key ID لمفتاح الفريق |
-
-| Secrets | القيمة |
-| --- | --- |
-| APPSTORE_API_PRIVATE_KEY | محتوى ملف p8 بالنص الكامل مع سطور البداية والنهاية |
-| APPSTORE_CERTIFICATES_FILE_BASE64 | ملف شهادة التوزيع p12 بترميز Base64 |
-| APPSTORE_CERTIFICATES_PASSWORD | كلمة مرور ملف p12 |
+لا ترفع المفتاح كملف عادي ولا ترسله بالمحادثة. في هالمسار ابل تدير شهادة التوزيع، وما يحتاج ترفع ملف p12 او ملف توزيع يدوي. المفتاح المؤقت ينحذف عقب خطوة التوقيع. اذا قررت تحذف السر من GitHub عقب الرفع، بتحتاج تضيفه مرة ثانية للنسخة الياية.
 
 ## الرفع
 
-من Actions اختار Sarf TestFlight ثم Run workflow على الفرع الافتراضي. حط علامة على Upload the signed build وشغل المسار. عقب نجاح الفحص، يوقع المشروع ويصدر نسخة داخلية ويرفعها. تستخدم بيئة GitHub المستضافة على macOS وقد تستهلك من رصيد الدقائق عندك.
+على الفرع الرئيسي من [Sarf TestFlight](https://github.com/a7ec/Sarf/actions/workflows/testflight.yml) اختر Run workflow وفعّل خيار الرفع. بعد الرفع تريا المعالجة من [App Store Connect](https://appstoreconnect.apple.com/apps) ثم صرفياتي ثم TestFlight. راجع اي متطلبات امتثال تظهر لك. ضيف النسخة لمجموعة الاختبار الداخلي اذا احتجت، وتاكد من اعضاء اي مجموعة عندها توزيع تلقائي قبل الرفع.
 
-راجع [App Store Connect](https://appstoreconnect.apple.com/apps) ثم صرفياتي ثم TestFlight. نجاح خطوة الرفع يعني ان الملف انرسل لابل. تريا لين تخلص المعالجة وراجع اي طلب معلومات او امتثال يظهر لك. اختار مجموعة الاختبار الداخلي واضف النسخة وحسابك اذا احتجت. اذا عندك مجموعة داخلية مفعّل فيها التوزيع التلقائي، راجع اعضاءها قبل الرفع. المسار ما يضيف مختبرين ولا يقدم التطبيق للنشر العام.
-
-[دليل ابل لرفع النسخ](https://developer.apple.com/help/app-store-connect/manage-builds/upload-builds/) · [الاختبار الداخلي](https://developer.apple.com/help/app-store-connect/test-a-beta-version/add-internal-testers/) · [مثال اجراءات البناء](https://github.com/Apple-Actions/Example-iOS)
+[التوقيع السحابي من ابل](https://developer.apple.com/videos/play/wwdc2021/10204/) · [الاختبار الداخلي](https://developer.apple.com/help/app-store-connect/test-a-beta-version/add-internal-testers/)

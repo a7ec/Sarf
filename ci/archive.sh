@@ -1,0 +1,24 @@
+#!/bin/bash
+set -euo pipefail
+: "${RUNNER_TEMP:?}" "${GITHUB_RUN_NUMBER:?}" "${GITHUB_RUN_ATTEMPT:?}"
+archive="$RUNNER_TEMP/Sarf.xcarchive"
+build="$GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT"
+xcodebuild -project Sarf.xcodeproj -scheme Sarf -configuration Release \
+  -destination 'generic/platform=iOS' -archivePath "$archive" \
+  CURRENT_PROJECT_VERSION="$build" CODE_SIGN_STYLE=Automatic \
+  CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO archive
+app="$archive/Products/Applications/Sarf.app"
+test "$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")" = dev.a7med.sarf
+test "$(plutil -extract CFBundleVersion raw "$app/Info.plist")" = "$build"
+test -s "$app/Calendar.html"
+test -s "$app/Assets.car"
+lipo "$app/Sarf" -verify_arch arm64
+python3 - "$app" <<'PY'
+import pathlib, sys
+app = pathlib.Path(sys.argv[1])
+metadata = (app / 'Metadata.appintents').rglob('*')
+assert any(f.is_file() and b'LogExpenseIntent' in f.read_bytes() for f in metadata)
+print('Verified iPhone archive, Sarf ID, build number, resources, arm64 and LogExpenseIntent')
+PY
+python3 ci/export_options.py
+plutil -lint "$RUNNER_TEMP/ExportOptions.plist"
