@@ -21,3 +21,22 @@ jobs:
         run: |
           xcodebuild -project Sarf.xcodeproj -scheme Sarf -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/Sarf" CODE_SIGNING_ALLOWED=NO build
           test -f "$RUNNER_TEMP/Sarf/Build/Products/Debug-iphonesimulator/Sarf.app/Calendar.html"
+      - name: Verify the unsigned release for physical iPhones
+        run: |
+          set -euo pipefail
+          xcodebuild -project Sarf.xcodeproj -scheme Sarf -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/Release" \
+            CODE_SIGNING_ALLOWED=NO build
+          APP="$RUNNER_TEMP/Release/Build/Products/Release-iphoneos/Sarf.app"
+          test -s "$APP/Calendar.html"
+          test -s "$APP/Assets.car"
+          test -s "$APP/Sarf"
+          lipo -verify_arch arm64 "$APP/Sarf"
+          python3 - "$APP" <<'PY'
+          import pathlib, sys
+          app = pathlib.Path(sys.argv[1])
+          metadata = list(app.rglob("*.actionsdata"))
+          assert metadata, "Missing App Intents metadata"
+          assert any(b'LogExpenseIntent' in file.read_bytes() for file in metadata), "Missing LogExpenseIntent"
+          print("Found LogExpenseIntent metadata in iPhone release build")
+          PY
