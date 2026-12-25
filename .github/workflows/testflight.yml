@@ -1,8 +1,5 @@
 name: Sarf TestFlight
 on:
-  push:
-    branches: [main]
-    paths: ['.github/workflows/testflight.yml']
   workflow_dispatch:
     inputs:
       upload:
@@ -18,7 +15,7 @@ concurrency:
 
 jobs:
   archive:
-    if: github.ref_name == github.event.repository.default_branch && github.ref_type == 'branch' && (github.event_name == 'workflow_dispatch' || github.event.before == '4e215cfa1a931a39781e851980a17e096ca1658d')
+    if: github.ref_name == github.event.repository.default_branch && github.ref_type == 'branch'
     environment: testflight
     runs-on: macos-26
     timeout-minutes: 40
@@ -35,7 +32,7 @@ jobs:
       - name: Archive and validate Sarf
         run: bash ci/archive.sh
       - name: Sign with Apple and submit the internal build
-        if: inputs.upload || (github.event_name == 'push' && github.event.before == '4e215cfa1a931a39781e851980a17e096ca1658d' && github.run_attempt == 1)
+        if: inputs.upload
         env:
           ISSUER: ${{ vars.APPSTORE_ISSUER_ID || 'd2bd1afc-f32c-450a-998d-4ec7ae6e9eb3' }}
           API_KEY_ID: ${{ vars.APPSTORE_API_KEY_ID || 'UHXD3JTH49' }}
