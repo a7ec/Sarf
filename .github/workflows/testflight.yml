@@ -1,0 +1,102 @@
+name: Sarf TestFlight
+on:
+  workflow_dispatch:
+    inputs:
+      upload:
+        description: Upload the signed build to TestFlight internal testing
+        type: boolean
+        default: false
+        required: true
+permissions:
+  contents: read
+concurrency:
+  group: sarf-testflight
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Test calendar and local ledger
+        run: |
+          set -euo pipefail
+          node Tests/calendar.cjs
+          swiftc -parse-as-library Sarf/Ledger.swift Tests/StoreCheck.swift -o "$RUNNER_TEMP/StoreCheck"
+          "$RUNNER_TEMP/StoreCheck"
+      - name: Compile without signing
+        run: |
+          set -euo pipefail
+          xcodebuild -version
+          xcodebuild -project Sarf.xcodeproj -scheme Sarf -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath "$RUNNER_TEMP/check" \
+            CODE_SIGNING_ALLOWED=NO build
+          test -s "$RUNNER_TEMP/check/Build/Products/Release-iphoneos/Sarf.app/Calendar.html"
+
+  testflight:
+    needs: verify
+    if: inputs.upload && github.ref_name == github.event.repository.default_branch && github.ref_type == 'branch'
+    environment: testflight
+    runs-on: macos-26
+    timeout-minutes: 35
+    env:
+      TEAM_ID: ${{ vars.APPLE_TEAM_ID }}
+      BUNDLE_ID: ${{ vars.SARF_BUNDLE_ID }}
+      PROFILE: ${{ vars.SARF_PROFILE_NAME }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check release configuration
+        env:
+          ISSUER: ${{ vars.APPSTORE_ISSUER_ID }}
+          API_KEY_ID: ${{ vars.APPSTORE_API_KEY_ID }}
+        run: |
+          set -euo pipefail
+          test -n "$ISSUER" && test -n "$API_KEY_ID" || { echo "Check App Store Connect key identifiers"; exit 1; }
+          python3 ci/export_options.py
+          echo "BUILD_NO=$GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT" >> "$GITHUB_ENV"
+      - name: Load distribution identity
+        uses: apple-actions/import-codesign-certs@v7
+        with:
+          p12-file-base64: ${{ secrets.APPSTORE_CERTIFICATES_FILE_BASE64 }}
+          p12-password: ${{ secrets.APPSTORE_CERTIFICATES_PASSWORD }}
+      - name: Download the app distribution profile
+        uses: apple-actions/download-provisioning-profiles@v7
+        with:
+          bundle-id: ${{ vars.SARF_BUNDLE_ID }}
+          profile-type: IOS_APP_STORE
+          issuer-id: ${{ vars.APPSTORE_ISSUER_ID }}
+          api-key-id: ${{ vars.APPSTORE_API_KEY_ID }}
+          api-private-key: ${{ secrets.APPSTORE_API_PRIVATE_KEY }}
+      - name: Sign, archive and export an internal build
+        run: |
+          set -euo pipefail
+          ARCHIVE="$RUNNER_TEMP/Sarf.xcarchive"
+          xcodebuild -project Sarf.xcodeproj -scheme Sarf -configuration Release \
+            -destination 'generic/platform=iOS' -archivePath "$ARCHIVE" \
+            DEVELOPMENT_TEAM="$TEAM_ID" PRODUCT_BUNDLE_IDENTIFIER="$BUNDLE_ID" \
+            CURRENT_PROJECT_VERSION="$BUILD_NO" CODE_SIGN_STYLE=Manual \
+            CODE_SIGN_IDENTITY="Apple Distribution" PROVISIONING_PROFILE_SPECIFIER="$PROFILE" archive
+          APP="$ARCHIVE/Products/Applications/Sarf.app"
+          test "$(plutil -extract CFBundleIdentifier raw "$APP/Info.plist")" = "$BUNDLE_ID"
+          test "$(plutil -extract CFBundleVersion raw "$APP/Info.plist")" = "$BUILD_NO"
+          test -s "$APP/Calendar.html"
+          codesign --verify --deep --strict "$APP"
+          xcodebuild -exportArchive -archivePath "$ARCHIVE" \
+            -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" -exportPath "$RUNNER_TEMP/out"
+          test -s "$RUNNER_TEMP/out/Sarf.ipa"
+      - name: Upload to App Store Connect
+        uses: apple-actions/upload-testflight-build@v5
+        with:
+          app-path: ${{ runner.temp }}/out/Sarf.ipa
+          issuer-id: ${{ vars.APPSTORE_ISSUER_ID }}
+          api-key-id: ${{ vars.APPSTORE_API_KEY_ID }}
+          api-private-key: ${{ secrets.APPSTORE_API_PRIVATE_KEY }}
+          wait-for-processing: 'false'
+      - name: Record upload status
+        run: |
+          echo "Submitted build $BUILD_NO to Apple. Check processing in App Store Connect → TestFlight." >> "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,23 @@
+name: Sarf iOS check
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/check.yml']
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - name: Calendar logic
+        run: node Tests/calendar.cjs
+      - name: Swift store
+        run: |
+          swiftc -parse-as-library Sarf/Ledger.swift Tests/StoreCheck.swift -o "$RUNNER_TEMP/StoreCheck"
+          "$RUNNER_TEMP/StoreCheck"
+      - name: Compile app for iPhone simulator
+        run: |
+          xcodebuild -project Sarf.xcodeproj -scheme Sarf -configuration Debug -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/Sarf" CODE_SIGNING_ALLOWED=NO build
+          test -f "$RUNNER_TEMP/Sarf/Build/Products/Debug-iphonesimulator/Sarf.app/Calendar.html"
