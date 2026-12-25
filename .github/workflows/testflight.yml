@@ -1,12 +1,9 @@
 name: Sarf TestFlight
 on:
-  push:
-    branches: [main]
-    paths: ['.github/workflows/testflight.yml']
   workflow_dispatch:
     inputs:
       upload:
-        description: Create a public CSR and wait for an App Store profile for manual signing
+        description: Sign and submit Sarf to TestFlight internal testing only
         type: boolean
         default: false
         required: true
@@ -18,30 +15,14 @@ concurrency:
 
 jobs:
   archive:
-    if: github.ref_name == github.event.repository.default_branch && github.ref_type == 'branch' && (github.event_name == 'workflow_dispatch' || github.event.before == 'd4e03c704a4662639001dcf6b2d4bc0e3f29f46b')
+    if: github.ref_name == github.event.repository.default_branch && github.ref_type == 'branch'
     environment: testflight
     runs-on: macos-26
-    timeout-minutes: 30
-    permissions:
-      contents: write
-    env:
-      SIGNING_REF: signing/sarf-internal-01
-      REQUEST_ID: Sarf-${{ github.run_id }}-${{ github.run_attempt }}
-      BUNDLE_ID: dev.a7med.sarf
-      TEAM_ID: UXGVDXFLJ4
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - name: Verify signing branch retrieval before generating a new request
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          git -c credential.helper= -c 'credential.helper=!gh auth git-credential' fetch --no-tags --depth=1 origin "refs/heads/$SIGNING_REF"
-          test "$(git rev-parse FETCH_HEAD:ci/signing/Sarf-51801260346-1.mobileprovision)" = fa94fc7d069d2107dc3e8defca799eadb06406ab
-          git show FETCH_HEAD:ci/signing/Sarf-51801260346-1.mobileprovision > "$RUNNER_TEMP/check.mobileprovision"
-          security cms -D -i "$RUNNER_TEMP/check.mobileprovision" > /dev/null
       - name: Test calendar and local ledger
         run: |
           set -euo pipefail
@@ -50,123 +31,23 @@ jobs:
           "$RUNNER_TEMP/StoreCheck"
       - name: Archive and validate Sarf
         run: bash ci/archive.sh
-      - name: Publish only the public signing request to the signing branch
-        if: inputs.upload || (github.event_name == 'push' && github.event.before == 'd4e03c704a4662639001dcf6b2d4bc0e3f29f46b' && github.run_attempt == 1)
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          umask 077
-          cd "$RUNNER_TEMP"
-          mkdir -m 700 sarf-sign
-          cd sarf-sign
-          openssl req -new -newkey rsa:2048 -nodes -sha256 -keyout signing.key -out public.csr \
-            -subj "/CN=Sarf Internal Distribution/O=Sarf/C=AE" 2>/dev/null
-          openssl req -in public.csr -noout -verify
-          test "$(head -n 1 public.csr)" = '-----BEGIN CERTIFICATE REQUEST-----'
-          gh api --method PUT "repos/$GITHUB_REPOSITORY/contents/ci/signing/$REQUEST_ID.certSigningRequest" \
-            -f branch="$SIGNING_REF" -f message="Sarf internal distribution public CSR $REQUEST_ID" \
-            -f content="$(base64 < public.csr | tr -d '\n')" --silent
-      - name: Wait for the Apple-issued profile and match its signing identity
-        if: inputs.upload || (github.event_name == 'push' && github.event.before == 'd4e03c704a4662639001dcf6b2d4bc0e3f29f46b' && github.run_attempt == 1)
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          umask 077
-          cd "$RUNNER_TEMP/sarf-sign"
-          for attempt in {1..100}; do
-            if git -C "$GITHUB_WORKSPACE" -c credential.helper= -c 'credential.helper=!gh auth git-credential' fetch -q --no-tags --depth=1 origin "refs/heads/$SIGNING_REF" &&
-              git -C "$GITHUB_WORKSPACE" show "FETCH_HEAD:ci/signing/$REQUEST_ID.mobileprovision" > received.tmp 2>/dev/null && test -s received.tmp; then
-              mv received.tmp app.mobileprovision
-              break
-            fi
-            sleep 12
-          done
-          test -s app.mobileprovision || { echo "No profile received"; exit 1; }
-          security cms -D -i app.mobileprovision > profile.plist
-          python3 - <<'PY'
-          import os, pathlib, plistlib, uuid, shutil
-          p=plistlib.loads(pathlib.Path("profile.plist").read_bytes())
-          e=p["Entitlements"]
-          assert p['TeamIdentifier']==[os.environ['TEAM_ID']]
-          assert e['application-identifier']==os.environ['TEAM_ID']+'.'+os.environ['BUNDLE_ID']
-          assert not e.get('get-task-allow') and not p.get('ProvisionedDevices') and not p.get("ProvisionsAllDevices")
-          assert len(p['DeveloperCertificates'])==1
-          pathlib.Path('dist.cer').write_bytes(p['DeveloperCertificates'][0])
-          ident=p['UUID']
-          assert str(uuid.UUID(ident))==ident.lower()
-          assert p['Name']=='Sarf Internal '+os.environ['GITHUB_RUN_ID']
-          for location in ('MobileDevice/Provisioning Profiles','Developer/Xcode/UserData/Provisioning Profiles'):
-              dest=pathlib.Path.home()/'Library'/location
-              dest.mkdir(parents=True,exist_ok=True)
-              shutil.copyfile('app.mobileprovision', dest/(ident+'.mobileprovision'))
-          pathlib.Path('profile-name.txt').write_text(p['Name'])
-          dest=pathlib.Path(os.environ['RUNNER_TEMP'])/'ExportOptions.plist'
-          opts=plistlib.loads(dest.read_bytes())
-          opts.update(signingStyle='manual',signingCertificate=__import__('hashlib').sha1(p['DeveloperCertificates'][0]).hexdigest().upper(),provisioningProfiles={os.environ['BUNDLE_ID']:p['Name']})
-          assert opts['testFlightInternalTestingOnly'] and opts['destination']=='upload'
-          dest.write_bytes(plistlib.dumps(opts))
-          PY
-          openssl x509 -in dist.cer -inform DER -out dist.pem
-          openssl x509 -in dist.pem -pubkey -noout > issued.pub
-          openssl req -in public.csr -pubkey -noout > requested.pub
-          cmp requested.pub issued.pub
-          echo "Matched Apple-issued signing certificate to the public request"
-      - name: Prepare temporary keychain and sign the release
-        if: inputs.upload || (github.event_name == 'push' && github.event.before == 'd4e03c704a4662639001dcf6b2d4bc0e3f29f46b' && github.run_attempt == 1)
-        run: |
-          set -euo pipefail
-          umask 077
-          dir="$RUNNER_TEMP/sarf-sign"
-          keychain="$dir/Sarf.keychain-db"
-          pass="$(openssl rand -hex 24)"
-          security create-keychain -p "$pass" "$keychain"
-          security set-keychain-settings -lut 1800 "$keychain"
-          security unlock-keychain -p "$pass" "$keychain"
-          security list-keychains -d user -s "$keychain" "$HOME/Library/Keychains/login.keychain-db"
-          export LOCAL_PASS="$pass"
-          openssl pkcs12 -export -keypbe PBE-SHA1-3DES -certpbe PBE-SHA1-3DES -macalg sha1 -inkey "$dir/signing.key" -in "$dir/dist.pem" -out "$dir/sign.p12" -passout env:LOCAL_PASS
-          security import "$dir/sign.p12" -k "$keychain" -P "$pass" -T /usr/bin/codesign -T /usr/bin/security
-          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$pass" "$keychain" >/dev/null
-          unset LOCAL_PASS pass
-          if ! security find-identity -v -p codesigning "$keychain" | grep 'iPhone Distribution'; then
-            curl -fsSL https://certs.apple.com/wwdrg3.der -o "$dir/g3.cer"
-            security verify-cert -c "$dir/dist.cer" -c "$dir/g3.cer"
-            security import "$dir/g3.cer" -k "$keychain"
-            security find-identity -v -p codesigning "$keychain" | grep 'iPhone Distribution'
-          fi
-          xcodebuild -project Sarf.xcodeproj -scheme Sarf -configuration Release \
-            -destination 'generic/platform=iOS' -archivePath "$RUNNER_TEMP/Signed.xcarchive" \
-            DEVELOPMENT_TEAM="$TEAM_ID" PRODUCT_BUNDLE_IDENTIFIER="$BUNDLE_ID" \
-            CURRENT_PROJECT_VERSION="$GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT" \
-            CODE_SIGN_STYLE=Manual CODE_SIGN_IDENTITY="iPhone Distribution" \
-            PROVISIONING_PROFILE_SPECIFIER="$(cat "$dir/profile-name.txt")" archive
-          app="$RUNNER_TEMP/Signed.xcarchive/Products/Applications/Sarf.app"
-          codesign --verify --deep --strict "$app"
-          test "$(plutil -extract CFBundleIdentifier raw "$app/Info.plist")" = "$BUNDLE_ID"
-          test -s "$app/embedded.mobileprovision"
-      - name: Submit manually signed iPhone build to TestFlight
-        if: inputs.upload || (github.event_name == 'push' && github.event.before == 'd4e03c704a4662639001dcf6b2d4bc0e3f29f46b' && github.run_attempt == 1)
+      - name: Sign with Apple and submit the internal build
+        if: inputs.upload
         env:
           ISSUER: ${{ vars.APPSTORE_ISSUER_ID || 'd2bd1afc-f32c-450a-998d-4ec7ae6e9eb3' }}
           API_KEY_ID: ${{ vars.APPSTORE_API_KEY_ID || 'UHXD3JTH49' }}
           ASC_KEY: ${{ secrets.APPSTORE_API_PRIVATE_KEY }}
         run: |
           set -euo pipefail
+          : "${ISSUER:?Set APPSTORE_ISSUER_ID}" "${API_KEY_ID:?Set APPSTORE_API_KEY_ID}" "${ASC_KEY:?Set APPSTORE_API_PRIVATE_KEY}"
+          [[ "$API_KEY_ID" =~ ^[A-Za-z0-9]{10}$ ]] || { echo "Check the Key ID"; exit 1; }
           umask 077
-          [[ "$API_KEY_ID" =~ ^[A-Za-z0-9]{10}$ ]]
-          keyfile="$RUNNER_TEMP/sarf-sign/AuthKey_$API_KEY_ID.p8"
+          keyfile="$RUNNER_TEMP/AuthKey_$API_KEY_ID.p8"
           trap 'rm -f "$keyfile"' EXIT
           printf '%s\n' "$ASC_KEY" > "$keyfile"
           unset ASC_KEY
-          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/Signed.xcarchive" \
+          xcodebuild -exportArchive -archivePath "$RUNNER_TEMP/Sarf.xcarchive" \
             -exportOptionsPlist "$RUNNER_TEMP/ExportOptions.plist" -exportPath "$RUNNER_TEMP/out" \
             -allowProvisioningUpdates -authenticationKeyPath "$keyfile" \
             -authenticationKeyID "$API_KEY_ID" -authenticationKeyIssuerID "$ISSUER"
-      - name: Remove temporary signing material
-        if: always()
-        run: |
-          dir="$RUNNER_TEMP/sarf-sign"
-          security delete-keychain "$dir/Sarf.keychain-db" 2>/dev/null || true
-          rm -rf "$dir"
+          echo "Submitted build $GITHUB_RUN_NUMBER.$GITHUB_RUN_ATTEMPT for processing. Confirm in App Store Connect." >> "$GITHUB_STEP_SUMMARY"
