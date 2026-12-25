@@ -82,6 +82,42 @@ header{margin-inline:-14px;color:#777}h1{color:#111;font-size:clamp(17px,4.7vw,2
 .digits b{position:absolute;left:0;top:-100%;font-weight:inherit}
 @media(min-width:500px){main{padding-inline:24px}#total{padding-bottom:50px}.bar{margin-top:42px}}
 @media(max-height:760px){#total{padding:10px 0 32px}.bar{margin-top:28px}}
+/* Phone-relative dimensions measured against the supplied 30 fps clips. */
+:root{--ink:#111;--gray:#767676;--faint:#bdbdbd;--soft:#f6f6f6;--line:#ededed}
+header,.month,.grid,.bar,.row{direction:ltr}
+.who,.month>span,.bar h2{unicode-bidi:isolate}
+.month{padding:0 0 0 9px;margin:0}.month>div{display:flex}
+.nav{width:clamp(38px,10.6vw,46px)}
+header{margin-inline:-4vw}
+#total{padding:5.7vw 0 12.3vw}
+#caption{font-size:min(3.65vw,16px)}
+.page{padding:3vw 3.5% 4vw}
+.day{height:min(10.75vw,49px)}
+.week{line-height:1.35;height:min(7vw,32px);display:grid;place-items:center}
+.bar{margin:9.6vw 0 9px}
+.row{min-height:min(11.9vw,54px);gap:10px}
+.row .tile{width:min(8vw,36px);height:min(8vw,36px)}
+.price{font-weight:550}.sort{font-size:13px;font-weight:550;color:#555}
+#peek{margin:0;padding:0;inset:0;width:100%;height:100%;max-height:none;max-width:none;overflow:hidden;background:transparent;box-shadow:none;border-radius:0}
+#peek[open]{animation:none}
+#peek::backdrop{background:transparent;backdrop-filter:none}
+.veil{position:absolute;inset:0;background:rgba(0,0,0,.155)}
+.receipt{position:absolute;filter:drop-shadow(0 6px 12px #0002);direction:ltr}
+.slip{padding:0 4.5% 8px;background:white;border-radius:19px;overflow:auto;overscroll-behavior:contain}
+.receipt h2{display:flex;align-items:center;justify-content:space-between;font-size:clamp(16px,4.35vw,20px);min-height:clamp(45px,12.4vw,55px);border-bottom:1px solid #ededed;margin-bottom:6px;gap:6px}
+.receipt .price{font-size:clamp(14px,4.1vw,18px);font-weight:450;color:#444}
+.receipt h2 .price{font-weight:650;color:#111;font-size:inherit}
+.receipt .row{min-height:44px;font-size:16px}.receipt .who{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.receipt .tile{width:30px;height:30px}
+.pin{position:absolute;display:grid;place-items:center;border:6px solid white;color:white;background:#141414;font-weight:600;font-size:15px;width:46px;height:46px;border-radius:50%;box-shadow:0 4px 8px #0001}
+.receipt:before{content:'';position:absolute;left:var(--anchor);bottom:-25px;transform:translateX(-50%);width:64px;height:26px;background:white;clip-path:polygon(0 0,100% 0,93% 5%,88% 17%,84% 38%,81% 100%,19% 100%,16% 38%,12% 17%,7% 5%)}
+.receipt.below:before{top:-25px;bottom:auto;transform:translateX(-50%) rotate(180deg)}
+@media(min-width:500px){#total{padding:23px 0 52px}.page{padding-block:13px 17px}.bar{margin-top:42px}header{margin-inline:-14px}}
+.pile{position:relative;width:min(8vw,36px);height:min(8vw,36px)}
+.pile .tile{position:absolute;inset:0;outline:1px solid white}
+.pile .tile:nth-last-child(2){transform:translate(4px,-4px)}
+.pile .tile:nth-last-child(3){transform:translate(8px,-8px)}
+.row[data-group]{gap:16px}
 </style>
 <main>
 <header><button id="add" aria-label="اضافة صرفية"></button><h1>صرفياتي</h1><button id="guide" aria-label="ربط الاختصارات"></button></header>
@@ -92,6 +128,7 @@ header{margin-inline:-14px;color:#777}h1{color:#111;font-size:clamp(17px,4.7vw,2
 <footer id="foot"></footer>
 </main>
 <button id="sim" hidden>محاكاة دفعة Apple Pay</button>
+<dialog id="peek" aria-labelledby="receiptTitle"></dialog>
 <dialog id="modal" aria-labelledby="modalTitle"></dialog>
 <div id="notice" role="status" hidden></div>
 <script>
@@ -155,7 +192,7 @@ function samples(){
 }
 function calendar(rows){
  const num=new Date(year,month+1,0).getDate(),offset=(new Date(year,month,1).getDay()+6)%7;
- let html='<div class="month"><span>'+months[month]+' <span class="year">'+year+'</span></span><div><button class="nav" data-step="-1" aria-label="الشهر السابق">'+icon('right',18)+'</button><button class="nav" data-step="1" aria-label="الشهر التالي">'+icon('left',18)+'</button></div></div><div class="grid">';
+ let html='<div class="month"><span>'+months[month]+' <span class="year">'+year+'</span></span><div><button class="nav" data-step="-1" aria-label="الشهر السابق">'+icon('left',18)+'</button><button class="nav" data-step="1" aria-label="الشهر التالي">'+icon('right',18)+'</button></div></div><div class="grid">';
  html+=days.slice(1).concat(days[0]).map(d=>'<span class="week">'+d+'</span>').join('');
  const now=key(today()),byDate=new Map();
  for(const e of rows){if(!byDate.has(e.date))byDate.set(e.date,[]);byDate.get(e.date).push(e)}
@@ -183,8 +220,19 @@ function render(animate=false){
  if(by==='oldest')list.reverse();if(by==='highest')list.sort((a,b)=>b.units-a.units);
  $('sortName').textContent=$('sort').selectedOptions[0].textContent;
  $('heading').innerHTML=selected?Number(selected.slice(-2))+' '+months[month]+' <button class="pill" data-reset>كل الشهر '+icon('close',13)+'</button>':'صرفيات الشهر';
+ const groups=new Map();
+ if(!selected&&by!=='highest')for(const entry of list){
+   if(!groups.has(entry.date))groups.set(entry.date,[]);
+   groups.get(entry.date).push(entry);
+ }
  $('rows').innerHTML=list.map(e=>{
    const d=new Date(e.date+'T12:00:00'),hour=Number(e.time.slice(0,2));
+   const group=groups.get(e.date);
+   if(group?.length>1){
+     if(group[0]!==e)return '';
+     const stack=group.slice(0,3).reverse().map(item=>tile(item)).join('');
+     return '<button class="row" data-group="'+e.date+'"><span class="pile">'+stack+'</span><span class="who"><b>'+group.length+' صرفيات</b><small>'+d.getDate()+' '+months[month]+'</small></span><span class="price">'+money(group.reduce((sum,item)=>sum+item.units,0),currency)+'</span></button>';
+   }
    return '<button class="row" data-id="'+esc(e.id)+'">'+tile(e)+'<span class="who"><b><bdi>'+esc(e.merchant)+'</bdi></b><small>'+ (e.date===key(today())?'اليوم':d.getDate()+' '+months[month])+' · '+(hour%12||12)+e.time.slice(2)+(hour>=12?' م':' ص')+'</small></span><span class="price">'+money(e.units,e.currency)+'</span></button>';
  }).join('')||'<div class="empty">'+(selected?'ما عندك صرفيات في هاليوم':'ما عندك صرفيات في هالشهر')+'<br>'+(data.length?'<button class="link" data-add>اضافة صرفية</button>':'<button class="link" data-help>ربط Apple Pay بالاختصارات</button>')+'</div>';
  $('foot').innerHTML=(prefix()!==key(today()).slice(0,7)?'<button class="link" data-now>الرجوع للشهر الحالي</button><br>':'')+(demo?'معاينة ببيانات تجريبية · التعديلات مؤقتة':'');
@@ -243,6 +291,51 @@ function turn(step){
 }
 let noticeTimer;
 function notify(s){clearTimeout(noticeTimer);$('notice').hidden=false;$('notice').textContent=s;noticeTimer=setTimeout(()=>$('notice').hidden=true,3100)}
+const peek=$('peek');
+function showDay(button){
+ const date=button.dataset.date;
+ const rows=data.filter(e=>e.date===date&&e.currency===currency).sort((a,b)=>b.time.localeCompare(a.time));
+ if(!rows.length||!peek.showModal)return false;
+ const day=Number(date.slice(-2)),sum=rows.reduce((n,e)=>n+e.units,0);
+ const box=button.getBoundingClientRect(),page=$('page').getBoundingClientRect();
+ const x=box.left+box.width/2,y=box.top+box.height/2;
+ const width=page.width*.91,left=page.left+(page.width-width)/2;
+ const below=y-70<Math.min(260,72+44*rows.length)&&innerHeight-y>y;
+ const room=below?innerHeight-y-58:y-82;
+ peek.innerHTML='<div class="veil"></div><section class="receipt'+(below?' below':'')+'"><div class="slip"><h2 id="receiptTitle"><bdi>'+day+' '+months[month]+'</bdi><span class="price">'+money(sum,currency)+'</span></h2>'+
+ rows.map(e=>'<button class="row" data-id="'+esc(e.id)+'">'+tile(e)+'<span class="who"><bdi>'+esc(e.merchant)+'</bdi></span><span class="price">'+money(e.units,currency)+'</span></button>').join('')+
+ '</div></section><button class="pin" aria-label="اغلاق" autofocus>'+day+'</button>';
+ const card=peek.querySelector('.receipt'),pin=peek.querySelector('.pin'),slip=peek.querySelector('.slip'),veil=peek.querySelector('.veil');
+ Object.assign(card.style,{left:left+'px',width:width+'px',transformOrigin:(x-left)+'px '+(below?'-25px':'calc(100% + 25px)')});
+ card.style.setProperty('--anchor',(x-left)+'px');
+ card.style[below?'top':'bottom']=(below?y+25:innerHeight-y+25)+'px';
+ slip.style.maxHeight=Math.max(100,room)+'px';
+ Object.assign(pin.style,{left:(x-23)+'px',top:(y-23)+'px'});
+ peek.showModal();
+ let closing=false;
+ function motion(out){
+   const duration=out?300:400;
+   const opts={duration,direction:out?'reverse':'normal',fill:'both'};
+   veil.animate([{opacity:0},{opacity:1,offset:.7},{opacity:1}],opts);
+   pin.animate([{transform:'scale(.64)'},{transform:'scale(1.05)',offset:.52},{transform:'scale(1)'}],opts);
+   for(const el of slip.children)el.animate([{opacity:0},{opacity:0,offset:.46},{opacity:1}],opts);
+   return card.animate([{transform:'scale(.04,.02)',opacity:0},{transform:'scale(.32,.23)',opacity:1,offset:.17},{transform:'scale(.86,.8)',offset:.5},{transform:'scale(1.012)',offset:.84},{transform:'scale(1)'}],opts);
+ }
+ if(!reduce())motion(false);
+ function dismiss(row){
+   if(closing)return;
+   closing=true;
+   const finish=()=>{peek.close();peek.replaceChildren();if(row)edit(row)};
+   if(reduce())finish();else motion(true).onfinish=finish;
+ }
+ peek.onclick=ev=>{
+   const hit=ev.target.closest('[data-id]');
+   if(hit)dismiss(rows.find(r=>r.id===hit.dataset.id));
+   else if(ev.target===veil||ev.target===pin)dismiss();
+ };
+ peek.oncancel=ev=>{ev.preventDefault();dismiss()};
+ return true;
+}
 const modal=$('modal');
 function sheet(title,content){
  modal.innerHTML='<div class="top"><h2 id="modalTitle">'+title+'</h2><button class="close" aria-label="اغلاق">'+icon('close',18)+'</button></div>'+content;
@@ -313,7 +406,8 @@ document.querySelector('main').addEventListener('click',ev=>{
  const b=ev.target.closest('button');if(!b)return;if(turning){if(b.dataset.step)turn(Number(b.dataset.step));return}
  const a=b.dataset;
  if(a.step)turn(Number(a.step));
- if(a.date){selected=selected===a.date?'':a.date;render(true)}
+ if(a.group){selected=a.group;render(true);return}
+ if(a.date){if(showDay(b))return;selected=selected===a.date?'':a.date;render(true)}
  if(a.id)edit(data.find(e=>e.id===a.id));
  if('reset'in a){selected='';render(true)}
  if('now'in a){year=today().getFullYear();month=today().getMonth();selected='';render(true)}
@@ -323,7 +417,7 @@ document.querySelector('main').addEventListener('click',ev=>{
 });
 let point;
 $('book').addEventListener('touchstart',ev=>{point=ev.touches.length===1?ev.touches[0]:null},{passive:true});
-$('book').addEventListener('touchend',ev=>{if(!point)return;const end=ev.changedTouches[0],x=end.clientX-point.clientX,y=end.clientY-point.clientY;if(Math.abs(x)>55&&Math.abs(x)>Math.abs(y)*1.5)turn(x>0?1:-1);point=null},{passive:true});
+$('book').addEventListener('touchend',ev=>{if(!point)return;const end=ev.changedTouches[0],x=end.clientX-point.clientX,y=end.clientY-point.clientY;if(Math.abs(x)>55&&Math.abs(x)>Math.abs(y)*1.5)turn(x<0?1:-1);point=null},{passive:true});
 refresh();
 </script>
 </html>

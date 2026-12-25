@@ -43,6 +43,13 @@ const timeout=setTimeout(()=>{chrome.kill();process.exit(1)},30000);
   await send('Emulation.setDeviceMetricsOverride',{width,height:956,deviceScaleFactor:1,mobile:true});
   assert.equal(await js("getComputedStyle(document.documentElement).backgroundColor"),"rgb(255, 255, 255)");
   assert(await js("document.documentElement.scrollWidth<=innerWidth"));
+  await js("document.querySelector('[data-date=\"2026-12-25\"]').click()");
+  await wait("document.querySelector('#peek[open] .pin')");
+  assert.equal(await js("document.querySelectorAll('.receipt .row').length"),2);
+  assert(await js("document.querySelector('.receipt h2').textContent.includes('68.50')"));
+  assert(await js("Math.abs(document.querySelector('.pin').getBoundingClientRect().left+23-document.querySelector('.day.has.today').getBoundingClientRect().left-document.querySelector('.day.has.today').offsetWidth/2)<1"));
+  await js("document.querySelector('.veil').click()");
+  await wait("!document.querySelector('#peek[open]')");
   for(const step of [-1,1]){
    console.log('Motion state',await js('turn('+step+'); [reduce(),document.getElementById("page").offsetHeight,turning,prefix()]'));
    assert(await js("!!document.querySelector('.fold')"));
