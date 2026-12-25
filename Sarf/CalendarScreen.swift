@@ -17,7 +17,8 @@ struct CalendarScreen: View {
     @State private var editor: Expense?
     @State private var guide = false
     @State private var error = ""
-    @State private var selected: Int?
+    @State private var selected: Int? = Calendar.current.component(.day, from:Date())
+    @State private var detail: Expense?
     @State private var old: Month?
     @State private var forward = true
     @State private var progress: CGFloat = 0
@@ -40,30 +41,19 @@ struct CalendarScreen: View {
                     header
                     summary(width)
                     book(width)
-                    Button(tr(5)) {
+                    Button(languageCode == "ar" ? "العودة لليوم" : tr(5)) {
                         let now = Month(current)
-                        turn((now.year-month.year)*12+now.number-month.number)
+                        selected = Calendar.current.component(.day,from:current)
+                        if month != now { turn((now.year-month.year)*12+now.number-month.number, keepSelection:true) }
                     }.font(.subheadline.weight(.medium)).padding(.horizontal,22).frame(height:42)
                         .background(Color(white:0.956),in:RoundedRectangle(cornerRadius:13))
-                        .opacity(month == Month(current) ? 0 : 1)
-                        .disabled(month == Month(current) || old != nil)
-                        .accessibilityHidden(month == Month(current)).padding(.top,22)
+                        .opacity(month == Month(current) && selected == Calendar.current.component(.day,from:current) ? 0 : 1)
+                        .disabled((month == Month(current) && selected == Calendar.current.component(.day,from:current)) || old != nil)
+                        .accessibilityHidden(month == Month(current) && selected == Calendar.current.component(.day,from:current)).padding(.top,22)
                     transactions(width)
                 }.frame(width:width).frame(maxWidth:.infinity)
             }
-            .scrollDisabled(selected != nil)
-            .overlayPreferenceValue(DayFrames.self) { frames in
-                GeometryReader { proxy in
-                    if let day = selected, let anchor = frames[day] {
-                        let rect = proxy[anchor]
-                        let items = list.filter{$0.date == month.key(day)}
-                        Receipt(rates:rates,day:day,month:month,items:items,code:currency,center:CGPoint(x:rect.midX,y:rect.midY),width:width*0.91,screen:proxy.size) { row in
-                            withAnimation(motion) { selected = nil }
-                            if let row { editor = row }
-                        }
-                    }
-                }
-            }
+
         }
         .background(Color.white.ignoresSafeArea()).foregroundStyle(Color(white:0.066))
         .buttonStyle(.plain)
@@ -72,9 +62,13 @@ struct CalendarScreen: View {
                 data = fresh
                 if let row, let d = Month.stamp.date(from:row.date+" "+row.time) {
                     month = Month(d)
+                    selected = Month.calendar.component(.day,from:d)
                 }
                 chooseCurrency()
             }
+        }
+        .sheet(item:$detail) { item in
+            ExpenseDetails(entry:item) { detail = nil; DispatchQueue.main.asyncAfter(deadline:.now()+0.4) { editor = item } }
         }
         .sheet(isPresented:$guide) { Preferences(currency:$currency,rates:rates) }
         .environment(\.merchantColors,Expense.palette(data))
@@ -93,7 +87,7 @@ struct CalendarScreen: View {
         do {
             let fresh = try await Ledger.shared.read()
             let now = Date()
-            if Month(current) != Month(now) && month == Month(current) { month = Month(now); selected = nil }
+            if Month(current) != Month(now) && month == Month(current) { month = Month(now); selected = Calendar.current.component(.day,from:now) }
             current = now
             data = fresh
             chooseCurrency()
@@ -108,14 +102,15 @@ struct CalendarScreen: View {
         .overlay(Text(tr(0)).font(.system(size:19,weight:.semibold))).disabled(old != nil)
     }
     func add() {
-        let d = Month(current) == month ? Date() : month.start
+        let day = min(selected ?? 1,month.count)
+        let d = Month.calendar.date(byAdding:.day,value:day-1,to:month.start) ?? month.start
         editor = Expense(id:"",merchant:"",units:0,currency:currency,date:month.key(Month.calendar.component(.day,from:d)),time:String(Month.stamp.string(from:Date()).suffix(5)),category:"",automatic:false)
     }
     func summary(_ width: CGFloat) -> some View {
         let total = rates.total(list,currency)
         let estimate = list.contains { $0.currency != currency }
-        let caption = tr(6) + " · " + month.localizedName
-        let suffix: String = total == nil ? " · " + tr(38) : (estimate ? " · ≈ " + rates.dateText : "")
+        let caption = languageCode == "ar" ? "مجموع صرفيات " + month.localizedName : tr(6) + " · " + month.localizedName
+        let suffix: String = total == nil ? " · " + tr(38) : (estimate ? " · ≈" : "")
         return VStack(spacing:4) {
             HStack(alignment:.firstTextBaseline,spacing:7) {
                 Text(total.map { money($0,currency) } ?? "—")
@@ -127,10 +122,11 @@ struct CalendarScreen: View {
                 .font(.system(size:14)).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.65)
         }.padding(.top,width*0.055).padding(.bottom,width*0.14)
     }
-    func turn(_ n: Int) {
+    func turn(_ n: Int, keepSelection: Bool = false) {
         if old != nil { queued = n; return }
         let target = month.next(n)
         guard (1900...9999).contains(target.year) else { return }
+        if !keepSelection { selected = Month(target.start) == Month(current) ? Calendar.current.component(.day,from:current) : 1 }
         if reduce { month = target; chooseCurrency(); return }
         forward = n>0
         oldCurrency = currency
@@ -140,7 +136,7 @@ struct CalendarScreen: View {
         progress = 0
         Task { @MainActor in
             try? await Task.sleep(for: .milliseconds(17))
-            withAnimation(.linear(duration:0.75),completionCriteria:.removed) { progress = 1 } completion: {
+            withAnimation(.linear(duration:0.48),completionCriteria:.removed) { progress = 1 } completion: {
                 old = nil
                 progress = 0
                 let pending = queued
@@ -150,9 +146,9 @@ struct CalendarScreen: View {
         }
     }
     func page(_ m: Month,_ w: CGFloat,_ code: String) -> some View {
-        MonthSheet(month:m,width:w,today:String(Month.stamp.string(from:current).prefix(10)),entries:Dictionary(grouping:rows(m,code),by: \.date),turn:turn) { day in
+        MonthSheet(month:m,width:w,today:month.key(min(selected ?? 1,month.count)),entries:Dictionary(grouping:rows(m,code),by: \.date),turn:{ turn($0) }) { day in
             guard old == nil else { return }
-            withAnimation(motion) { selected = day }
+            withAnimation(reduce ? nil : .easeInOut(duration:0.18)) { selected = day }
         }
     }
     func book(_ w: CGFloat) -> some View {
@@ -191,6 +187,7 @@ struct CalendarScreen: View {
     }
     private var filtered: [Expense] {
         let items = list.filter { row in
+            row.date == month.key(min(selected ?? 1,month.count)) &&
             (source == 0 || row.automatic == (source == 1)) &&
             (filterCode.isEmpty || row.currency == filterCode) &&
             (category == 0 || Badge(entry:row,size:30).index == category) &&
@@ -232,7 +229,7 @@ struct CalendarScreen: View {
         let items = filtered
         return VStack(spacing:9) {
             HStack(spacing:2) {
-                Text(tr(6)).font(.headline).lineLimit(1).minimumScaleFactor(0.65)
+                Text(languageCode == "ar" ? "صرفيات " + String(selected ?? 1) + " " + month.localizedName : tr(6) + " · " + String(selected ?? 1) + " " + month.localizedName).font(.headline).lineLimit(1).minimumScaleFactor(0.65)
                 Spacer()
                 Button { search.toggle(); if !search { query="" } } label: { Image(systemName:"magnifyingglass").frame(width:38,height:44) }
                 filters
@@ -242,9 +239,14 @@ struct CalendarScreen: View {
             }
             if search { TextField(tr(13),text:$query).textFieldStyle(.roundedBorder) }
             if items.isEmpty { Text(tr(7)).foregroundStyle(.secondary).padding(.top) }
+            Button { add() } label: {
+                Label(tr(20),systemImage:"plus.circle.fill").font(.subheadline.weight(.medium))
+                    .frame(maxWidth:.infinity).padding(.vertical,12)
+                    .background(Color(white:0.96),in:RoundedRectangle(cornerRadius:14))
+            }.padding(.vertical,4)
             LazyVGrid(columns:Array(repeating:GridItem(.flexible(),spacing:8),count:grid ? 3 : 1),spacing:10) {
                 ForEach(items) { item in
-                    Button { editor=item } label: {
+                    Button { detail=item } label: {
                         let layout = grid ? AnyLayout(VStackLayout(spacing:5)) : AnyLayout(HStackLayout(spacing:12))
                         layout {
                             Badge(entry:item,size:grid ? 40 : 35)
@@ -259,7 +261,7 @@ struct CalendarScreen: View {
                     }
                 }
             }
-        }.padding(.top,10).padding(.bottom,22).disabled(old != nil)
+        }.padding(.top,10).padding(.bottom,22)
     }
 
 }
@@ -334,7 +336,6 @@ struct MonthSheet: View {
             let title = [String(day),month.localizedName,String(group.count),tr(6)].joined(separator:" ")
             let label = face(day,group,today == key)
             Button(action: { choose(day) }, label: { label })
-                .disabled(group.isEmpty)
                 .accessibilityLabel(Text(title))
                 .anchorPreference(key:DayFrames.self,value:Anchor<CGRect>.Source.bounds) { anchor in
                     [day:anchor]

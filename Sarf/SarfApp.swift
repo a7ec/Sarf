@@ -5,7 +5,7 @@ struct SarfApp: App {
     @AppStorage("language") var language = "ar"
     var body: some Scene {
         WindowGroup {
-            CalendarScreen().environment(\.locale,Locale(identifier:language)).id(language)
+            CalendarScreen().environment(\.locale,Locale(identifier:language))
                 .environment(\.layoutDirection, .leftToRight)
                 .environment(\.calendar, Calendar(identifier: .gregorian))
                 .preferredColorScheme(.light)
@@ -112,10 +112,22 @@ struct Editor: View {
             }
         }.font(.subheadline).padding(.vertical,6)
     }
+    private var merchantField: some View {
+        HStack {
+                    Image(systemName:"storefront").foregroundStyle(.secondary)
+                    TextField(tr(23),text:$entry.merchant)
+                        .focused($typing).submitLabel(.done).onSubmit { typing = false }
+                    if typing {
+                        Button(tr(21)) { typing = false }.font(.headline)
+                    }
+                }.padding(.horizontal,16).frame(height:50)
+                    .background(tint,in:RoundedRectangle(cornerRadius:18))
+    }
     var body: some View {
         ScrollView {
             VStack(spacing:14) {
                 top
+                merchantField
                 VStack(spacing:4) {
                     Text(tr(22)).foregroundStyle(.secondary)
                     HStack(spacing:6) {
@@ -126,15 +138,6 @@ struct Editor: View {
                         .lineLimit(1).minimumScaleFactor(0.35)
                         .accessibilityElement(children:.combine)
                 }.onTapGesture { typing = false }
-                HStack {
-                    Image(systemName:"storefront").foregroundStyle(.secondary)
-                    TextField(tr(23),text:$entry.merchant)
-                        .focused($typing).submitLabel(.done).onSubmit { typing = false }
-                    if typing {
-                        Button(tr(21)) { typing = false }.font(.headline)
-                    }
-                }.padding(.horizontal,16).frame(height:50)
-                    .background(tint,in:RoundedRectangle(cornerRadius:18))
                 if !typing { keypad }
                 if !error.isEmpty { Text(error).font(.footnote).foregroundStyle(.red) }
                 Button { submit(false) } label: {
@@ -286,11 +289,12 @@ struct Preferences: View {
             }.navigationTitle(tr(1)).toolbar { Button(tr(21)) { dismiss() } }
                 .sheet(isPresented:$choosing) { CurrencyList(code:$currency) }
         }.tint(.black).environment(\.locale,Locale(identifier:language)).environment(\.layoutDirection,direction(language))
+            .onAppear { if language == "fa" { language = "ar" } }
     }
 }
 
 
-let languageIDs = "ar en zh hi es fr bn pt ru ur id de ja tr ko it vi fa ta sw".components(separatedBy:" ")
+let languageIDs = "ar en zh hi es fr bn pt ru ur id de ja tr ko it vi ta sw".components(separatedBy:" ")
 var languageCode: String { UserDefaults.standard.string(forKey:"language") ?? "ar" }
 var appLocale: Locale { Locale(identifier:languageCode) }
 func direction(_ id: String) -> LayoutDirection { ["ar","ur","fa"].contains(id) ? .rightToLeft : .leftToRight }
@@ -317,3 +321,33 @@ private let translations: [String:[String]] = [
     "ta": "என் செலவுகள்|அமைப்புகள்|நாணயம்|மொழி|Apple Pay இணைப்பு|இந்த மாதம்|செலவுகள்|செலவுகள் இல்லை|வரிசை|புதியவை|அதிகம்|பழையவை|குறைவு|வணிகர்|மூலம்|அனைத்தும்|குறுக்குவழிகள்|கைமுறை|வகை|வடிகட்டிகளை நீக்கு|புதிய செலவு|முடிந்தது|தொகை|வணிகர் பெயர்|விவரம்|தேதி மற்றும் நேரம்|செலவை நீக்கு|நீக்கு|சேமி|தானியங்கி|காபி|மளிகை|போக்குவரத்து|உணவு|எரிபொருள்|கடை|பொழுதுபோக்கு|மற்றவை|விகிதம் இல்லை|பிழை|மீண்டும் முயல்க|குறுக்குவழிகள் → தானியக்கம் → பரிவர்த்தனை → அட்டை → உடனே இயக்கு. Sarf செயலை ஒருமுறை சேர்த்து தொகையையும் வணிகரையும் இணைக்கவும். முதல் கட்டணத்தில் நாணயத்தைச் சரிபார்க்கவும்.".components(separatedBy:"|"),
     "sw": "Matumizi yangu|Mipangilio|Sarafu|Lugha|Unganisha Apple Pay|Mwezi huu|Matumizi|Hakuna matumizi|Panga|Mapya|Kubwa zaidi|Ya zamani|Ndogo zaidi|Muuzaji|Chanzo|Zote|Njia za mkato|Kwa mkono|Aina|Futa vichujio|Matumizi mapya|Tayari|Kiasi|Jina la muuzaji|Maelezo|Tarehe na saa|Futa matumizi|Futa|Hifadhi|Otomatiki|Kahawa|Vyakula|Usafiri|Migahawa|Mafuta|Ununuzi|Burudani|Nyingine|Hakuna kiwango|Hitilafu|Jaribu tena|Shortcuts → Automation → Transaction → kadi → Run Immediately. Ongeza kitendo cha Sarf mara moja na uunganishe kiasi na muuzaji. Hakiki sarafu baada ya malipo ya kwanza.".components(separatedBy:"|"),
 ]
+
+struct ExpenseDetails: View {
+    let entry: Expense
+    let edit: () -> Void
+    @Environment(\.dismiss) private var dismiss
+    var body: some View {
+        NavigationStack {
+            VStack(spacing:20) {
+                Badge(entry:entry,size:64).padding(.top,20)
+                Text(entry.merchant).font(.title2.bold())
+                Text(entry.price).font(.system(size:36,weight:.semibold,design:.rounded))
+                VStack(spacing:12) {
+                    LabeledContent(tr(25),value:entry.date + " · " + entry.time)
+                    Divider()
+                    LabeledContent(tr(18),value:tr(29 + Badge(entry:entry,size:30).index))
+                    Divider()
+                    LabeledContent(tr(14),value:entry.automatic ? tr(16) : tr(17))
+                }.padding(18).background(Color(white:0.96),in:RoundedRectangle(cornerRadius:20))
+                Button(action:edit) {
+                    Text(languageCode == "ar" ? "تعديل" : "Edit")
+                        .font(.headline).foregroundStyle(.white).frame(maxWidth:.infinity)
+                        .padding().background(.black,in:RoundedRectangle(cornerRadius:16))
+                }
+                Spacer()
+            }.padding(24).navigationTitle(tr(24)).navigationBarTitleDisplayMode(.inline)
+                .toolbar { Button(tr(21)) { dismiss() } }
+        }.tint(.black).environment(\.layoutDirection,direction(languageCode))
+            .presentationDetents([.medium,.large])
+    }
+}
