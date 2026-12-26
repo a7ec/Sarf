@@ -60,104 +60,72 @@ struct Editor: View {
         self.saved = saved
     }
     @State private var picking = false
-    @FocusState private var typing: Bool
-    @State private var details = false
-    @Environment(\.accessibilityReduceMotion) private var reduce
-    private let tint = Color(white:0.956)
-    private var top: some View {
-        HStack {
-            Button { picking = true } label: {
-                HStack {
-                    Text(entry.currency == "AED" ? "AED (د.إ)" : entry.currency)
-                    Image(systemName:"chevron.down").font(.caption).foregroundStyle(.secondary)
-                }.font(.subheadline.weight(.medium)).padding(.horizontal,18)
-                    .frame(height:44).background(tint,in:Capsule())
-            }
-            Spacer()
-            Button { dismiss() } label: {
-                Image(systemName:"xmark").font(.headline).frame(width:44,height:44).background(tint,in:Circle())
-            }.accessibilityLabel(tr(21))
-        }.environment(\.layoutDirection,.leftToRight)
-    }
-    private var keypad: some View {
-        LazyVGrid(columns:Array(repeating:GridItem(.flexible(),spacing:5),count:3),spacing:5) {
-            ForEach(["1","2","3","4","5","6","7","8","9",".","0","delete"],id:\.self) { key in
-                Button {
-                    typing = false
-                    amount = AmountPad.press(key,on:amount,code:entry.currency)
-                    error = ""
-                } label: {
-                    Group {
-                        if key == "delete" { Image(systemName:"delete.left").font(.title2) }
-                        else { Text(key).font(.system(size:27,design:.rounded)) }
-                    }.frame(maxWidth:.infinity).frame(height:52)
-                        .background(tint,in:RoundedRectangle(cornerRadius:19))
-                }.accessibilityLabel(Text(key == "delete" ? "مسح رقم" : key == "." ? "فاصلة عشرية" : key))
-                    .disabled(key == "." && Expense.scales[entry.currency] == 1)
-            }
-        }.environment(\.layoutDirection,.leftToRight)
-    }
-    private var more: some View {
-        DisclosureGroup(tr(24),isExpanded:$details) {
-            Picker(tr(18),selection:$entry.category) {
-                ForEach(categories.indices,id:\.self) { Text(tr(29+$0)).tag(categories[$0]) }
-            }.pickerStyle(.menu)
-            DatePicker(tr(25),selection:$date)
-            if entry.automatic { Text(tr(16)).foregroundStyle(.secondary) }
-            if !entry.id.isEmpty {
-                Button(tr(26),role:.destructive) { deleting = true }
-                    .foregroundStyle(.red).padding(.vertical,10)
-                    .confirmationDialog(tr(26),isPresented:$deleting) {
-                        Button(tr(27),role:.destructive) { submit(true) }
-                    }
-            }
-        }.font(.subheadline).padding(.vertical,6)
-    }
-    private var merchantField: some View {
-        HStack {
-                    Image(systemName:"storefront").foregroundStyle(.secondary)
-                    TextField(tr(23),text:$entry.merchant)
-                        .focused($typing).submitLabel(.done).onSubmit { typing = false }
-                    if typing {
-                        Button(tr(21)) { typing = false }.font(.headline)
-                    }
-                }.padding(.horizontal,16).frame(height:50)
-                    .background(tint,in:RoundedRectangle(cornerRadius:18))
-    }
+    @FocusState private var field: Input?
+    private enum Input { case merchant, amount }
     var body: some View {
-        ScrollView {
-            VStack(spacing:14) {
-                merchantField
-                VStack(spacing:4) {
-                    Text(tr(22)).foregroundStyle(.secondary)
-                    HStack(spacing:6) {
-                        Text(symbol(entry.currency))
-                        Text(amount.isEmpty ? "0" : amount).monospacedDigit()
-                    }.environment(\.layoutDirection,.leftToRight)
-                        .font(.system(size:44,weight:.semibold,design:.rounded))
-                        .lineLimit(1).minimumScaleFactor(0.35)
-                        .accessibilityElement(children:.combine)
-                }.onTapGesture { typing = false }
-                keypad.fixedSize(horizontal:false,vertical:true)
+        NavigationStack {
+            Form {
+                Section {
+                    HStack(spacing:12) {
+                        Menu {
+                            Picker(tr(18),selection:$entry.category) {
+                                ForEach(categories.indices,id:\.self) { Text(tr(29+$0)).tag(categories[$0]) }
+                            }
+                        } label: {
+                            Badge(entry:entry,size:38).overlay(alignment:.bottomTrailing) {
+                                Image(systemName:"chevron.down.circle.fill").symbolRenderingMode(.palette)
+                                    .foregroundStyle(.white,ink).font(.caption).offset(x:3,y:3)
+                            }
+                        }.buttonStyle(.borderless).accessibilityLabel(tr(18))
+                        TextField(tr(23),text:$entry.merchant).focused($field,equals:.merchant)
+                            .submitLabel(.next).onSubmit { field = .amount }
+                    }
+                    HStack {
+                        Button { field = nil; picking = true } label: {
+                            HStack(spacing:4) {
+                                Text(tr(22)+" ("+entry.currency+")")
+                                Image(systemName:"chevron.down").font(.caption2)
+                            }
+                        }.buttonStyle(.borderless)
+                        TextField("0.00",text:$amount).keyboardType(.decimalPad)
+                            .multilineTextAlignment(.trailing).focused($field,equals:.amount)
+                            .accessibilityLabel(tr(22))
+                    }
+                }
+                Section {
+                    DatePicker(tr(25),selection:$date)
+                    Picker(tr(18),selection:$entry.category) {
+                        ForEach(categories.indices,id:\.self) { Text(tr(29+$0)).tag(categories[$0]) }
+                    }
+                    if entry.automatic { LabeledContent(tr(14),value:tr(16)) }
+                }
                 if !error.isEmpty { Text(error).font(.footnote).foregroundStyle(.red) }
-                Button { submit(false) } label: {
-                    Text(entry.id.isEmpty ? tr(21) : tr(28)).font(.headline)
-                        .foregroundStyle(.white).frame(maxWidth:.infinity).frame(height:54)
-                        .background(.black,in:RoundedRectangle(cornerRadius:19))
-                }.disabled(amount.isEmpty).opacity(amount.isEmpty ? 0.4 : 1)
-                more
-            }.padding(.horizontal,20).padding(.vertical,16)
-        }.scrollDismissesKeyboard(.immediately)
-            .presentationContentInteraction(.scrolls)
-            .background(.white).tint(.black).buttonStyle(.plain)
-            .disabled(saving).interactiveDismissDisabled(saving)
+                if !entry.id.isEmpty {
+                    Button(tr(26),role:.destructive) { deleting = true }
+                        .confirmationDialog(tr(26),isPresented:$deleting) {
+                            Button(tr(27),role:.destructive) { submit(true) }
+                        }
+                }
+            }.scrollContentBackground(.hidden).background(parchment)
+                .scrollDismissesKeyboard(.interactively)
+                .navigationTitle(entry.id.isEmpty ? tr(20) : tr(24)).navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement:.cancellationAction) {
+                        Button { dismiss() } label: { Image(systemName:"xmark") }
+                    }
+                    ToolbarItem(placement:.confirmationAction) {
+                        Button { submit(false) } label: { Image(systemName:"checkmark") }
+                            .buttonStyle(.borderedProminent).disabled(amount.isEmpty).accessibilityLabel(tr(28))
+                    }
+                    ToolbarItemGroup(placement:.keyboard) {
+                        Spacer()
+                        Button(tr(21)) { field = nil }
+                    }
+                }
+        }.disabled(saving).interactiveDismissDisabled(saving).tint(ink)
             .environment(\.layoutDirection,direction(languageCode))
             .sheet(isPresented:$picking) { CurrencyList(code:$entry.currency) }
-            .safeAreaInset(edge:.top,spacing:0) {
-                top.padding(.horizontal,20).padding(.top,18).padding(.bottom,5).background(.white).buttonStyle(.plain).disabled(saving)
-            }
-            .presentationDetents([.height(660),.large])
-            .presentationBackground(.white).presentationCornerRadius(36)
+            .presentationDetents([.medium,.large]).presentationDragIndicator(.visible)
     }
     func submit(_ remove: Bool) {
         guard !saving else { return }
@@ -272,6 +240,8 @@ struct Preferences: View {
     @AppStorage("grid") var grid = false
     @AppStorage("language") var language = "ar"
     @Environment(\.dismiss) var dismiss
+    @AppStorage("rollingWeek") var rollingWeek = false
+    @AppStorage("rollingMonth") var rollingMonth = false
     @State private var choosing = false
     var body: some View {
         NavigationStack {
@@ -293,9 +263,20 @@ struct Preferences: View {
                     Toggle(paperText(4),isOn:$grid)
                 }
                 Section {
+                    ForEach(0..<2,id:\.self) { i in
+                        VStack(alignment:.leading,spacing:9) {
+                            Text(periodText(i)).font(.subheadline.weight(.semibold))
+                            Picker(periodText(i),selection:i == 0 ? $rollingMonth : $rollingWeek) {
+                                Text(periodText(i+3)).tag(false)
+                                Text(periodText(i+5)).tag(true)
+                            }.pickerStyle(.segmented)
+                        }.padding(.vertical,4)
+                    }
+                }
+                Section {
                     Link("Rates By ExchangeRate-API",destination:URL(string:"https://www.exchangerate-api.com")!)
                 }.font(.footnote).foregroundStyle(.secondary)
-            }.navigationTitle(tr(1)).toolbar { Button(tr(21)) { dismiss() } }
+            }.scrollContentBackground(.hidden).background(parchment).navigationBarTitleDisplayMode(.inline).navigationTitle(tr(1)).toolbar { Button(tr(21)) { dismiss() } }
                 .sheet(isPresented:$choosing) { CurrencyList(code:$currency) }
         }.tint(.black).environment(\.locale,Locale(identifier:language)).environment(\.layoutDirection,direction(language))
             .onAppear { if language == "fa" { language = "ar" } }
@@ -309,7 +290,7 @@ var appLocale: Locale { Locale(identifier:languageCode) }
 func direction(_ id: String) -> LayoutDirection { ["ar","ur","fa"].contains(id) ? .rightToLeft : .leftToRight }
 func tr(_ index: Int) -> String { (translations[languageCode] ?? translations["en"]!)[index] }
 private let translations: [String:[String]] = [
-    "ar": "صرفياتي|الإعدادات|عملة العرض|اللغة|إعداد Apple Pay|اليوم|المصروفات|ما عندك مصروفات في هاليوم|الترتيب|الأحدث|الأعلى مبلغًا|الأقدم|الأقل مبلغًا|التاجر|المصدر|الكل|اختصارات|يدوي|التصنيف|مسح الفلاتر|إضافة مصروف|تم|المبلغ|اسم التاجر|التفاصيل|التاريخ والوقت|حذف الصرفية|حذف|حفظ|تلقائي|قهوة|بقالة|مواصلات|مطاعم|وقود|تسوق|ترفيه|اخرى|سعر الصرف غير متوفر|تعذر اكمال العملية|حاول مرة ثانية|في الاختصارات اختر تشغيل تلقائي ← معاملة ← البطاقة ← تشغيل فورا. اضف اجراء صرفياتي مرة وحدة واربط المبلغ والتاجر بالمعاملة. راجع العملة عقب اول دفعة.".components(separatedBy:"|"),
+    "ar": "صرفياتي|الإعدادات|عملة العرض|اللغة|إعداد Apple Pay|اليوم|المصروفات|ما عندك مصروفات في هالفترة|الترتيب|الأحدث|الأعلى مبلغًا|الأقدم|الأقل مبلغًا|التاجر|المصدر|الكل|اختصارات|يدوي|التصنيف|مسح الفلاتر|إضافة مصروف|تم|المبلغ|اسم التاجر|التفاصيل|التاريخ والوقت|حذف الصرفية|حذف|حفظ|تلقائي|قهوة|بقالة|مواصلات|مطاعم|وقود|تسوق|ترفيه|اخرى|سعر الصرف غير متوفر|تعذر اكمال العملية|حاول مرة ثانية|في الاختصارات اختر تشغيل تلقائي ← معاملة ← البطاقة ← تشغيل فورا. اضف اجراء صرفياتي مرة وحدة واربط المبلغ والتاجر بالمعاملة. راجع العملة عقب اول دفعة.".components(separatedBy:"|"),
     "en": "My expenses|Settings|Currency|Language|Connect Apple Pay|Current month|Expenses|No expenses|Sort|Newest|Highest|Oldest|Lowest|Merchant|Source|All|Shortcuts|Manual|Category|Reset filters|New expense|Done|Amount|Merchant name|Details|Date and time|Delete expense|Delete|Save|Auto|Coffee|Groceries|Transport|Dining|Fuel|Shopping|Entertainment|Other|Rate unavailable|Operation failed|Retry|In Shortcuts select Automation → Transaction → card → Run Immediately. Add the Sarf action once and map Amount and Merchant. Check the currency after your first payment.".components(separatedBy:"|"),
     "zh": "我的开支|设置|货币|语言|连接 Apple Pay|本月|支出|暂无支出|排序|最新|金额最高|最早|金额最低|商家|来源|全部|快捷指令|手动|类别|重置筛选|新建支出|完成|金额|商家名称|详情|日期与时间|删除支出|删除|保存|自动|咖啡|食品杂货|交通|餐饮|燃油|购物|娱乐|其他|暂无汇率|操作失败|重试|快捷指令 → 自动化 → 交易 → 银行卡 → 立即运行。添加一次 Sarf 操作，关联金额和商家。首次付款后核对币种。".components(separatedBy:"|"),
     "hi": "मेरे खर्च|सेटिंग्स|मुद्रा|भाषा|Apple Pay जोड़ें|यह महीना|खर्च|कोई खर्च नहीं|क्रम|नए|सबसे अधिक|पुराने|सबसे कम|व्यापारी|स्रोत|सभी|शॉर्टकट|मैनुअल|श्रेणी|फ़िल्टर हटाएं|नया खर्च|हो गया|राशि|व्यापारी का नाम|विवरण|तारीख और समय|खर्च हटाएं|हटाएं|सहेजें|स्वचालित|कॉफ़ी|किराना|यात्रा|भोजन|ईंधन|खरीदारी|मनोरंजन|अन्य|दर उपलब्ध नहीं|असफल|फिर कोशिश करें|शॉर्टकट → ऑटोमेशन → लेनदेन → कार्ड → तुरंत चलाएं। Sarf क्रिया एक बार जोड़ें और राशि व व्यापारी जोड़ें। पहले भुगतान पर मुद्रा जांचें।".components(separatedBy:"|"),
@@ -385,3 +366,26 @@ private let paperLabels = [
 func paperText(_ index: Int) -> String {
     (paperLabels[languageCode] ?? paperLabels["en"]!).components(separatedBy:"|")[index]
 }
+
+private let periods = [
+    "ar": "الشهر|الأسبوع|اليوم|الشهر الحالي|الأسبوع الحالي|آخر 30 يوم|آخر 7 أيام",
+    "en": "Month|Week|Today|This month|This week|Last 30 days|Last 7 days",
+    "zh": "月|周|今天|本月|本周|最近30天|最近7天",
+    "hi": "महीना|सप्ताह|आज|इस महीने|इस सप्ताह|पिछले 30 दिन|पिछले 7 दिन",
+    "es": "Mes|Semana|Hoy|Este mes|Esta semana|Últimos 30 días|Últimos 7 días",
+    "fr": "Mois|Semaine|Aujourd’hui|Ce mois|Cette semaine|30 derniers jours|7 derniers jours",
+    "bn": "মাস|সপ্তাহ|আজ|এই মাস|এই সপ্তাহ|শেষ ৩০ দিন|শেষ ৭ দিন",
+    "pt": "Mês|Semana|Hoje|Este mês|Esta semana|Últimos 30 dias|Últimos 7 dias",
+    "ru": "Месяц|Неделя|Сегодня|Этот месяц|Эта неделя|За 30 дней|За 7 дней",
+    "ur": "مہینہ|ہفتہ|آج|یہ مہینہ|یہ ہفتہ|گزشتہ 30 دن|گزشتہ 7 دن",
+    "id": "Bulan|Minggu|Hari ini|Bulan ini|Minggu ini|30 hari terakhir|7 hari terakhir",
+    "de": "Monat|Woche|Heute|Dieser Monat|Diese Woche|Letzte 30 Tage|Letzte 7 Tage",
+    "ja": "月|週|今日|今月|今週|過去30日間|過去7日間",
+    "tr": "Ay|Hafta|Bugün|Bu ay|Bu hafta|Son 30 gün|Son 7 gün",
+    "ko": "월|주|오늘|이번 달|이번 주|최근 30일|최근 7일",
+    "it": "Mese|Settimana|Oggi|Questo mese|Questa settimana|Ultimi 30 giorni|Ultimi 7 giorni",
+    "vi": "Tháng|Tuần|Hôm nay|Tháng này|Tuần này|30 ngày qua|7 ngày qua",
+    "ta": "மாதம்|வாரம்|இன்று|இந்த மாதம்|இந்த வாரம்|கடந்த 30 நாட்கள்|கடந்த 7 நாட்கள்",
+    "sw": "Mwezi|Wiki|Leo|Mwezi huu|Wiki hii|Siku 30 zilizopita|Siku 7 zilizopita",
+]
+func periodText(_ i:Int) -> String { (periods[languageCode] ?? periods["en"]!).components(separatedBy:"|")[i] }
