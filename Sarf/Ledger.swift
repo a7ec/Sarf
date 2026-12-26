@@ -21,6 +21,12 @@ struct Expense: Codable, Sendable {
     var time: String
     var category: String
     var automatic: Bool
+    var captureSource: CaptureSource? = nil
+    var receivedAt: Date? = nil
+
+    var matchName: String {
+        colorKey.filter { $0.isLetter || $0.isNumber }
+    }
 
     static let scales: [String:Int64] = {
         var codes = Set(Locale.commonISOCurrencyCodes)
@@ -142,10 +148,25 @@ actor Ledger {
     }
     #endif
 
-    func capture(_ row: Expense) throws {
+    // Pair each event at most once, even when two equal purchases arrive close together.
+    func capture(_ row: Expense, source: CaptureSource = .wallet, at now: Date = Date()) throws {
+        var incoming = row
+        incoming.captureSource = source
+        incoming.receivedAt = now
         try row.validate()
         var rows = try read()
-        rows.insert(row, at: 0)
+        let opposite: CaptureSource = source == .wallet ? .bank : .wallet
+        let name = row.matchName
+        if !name.isEmpty, let i = rows.firstIndex(where: { existing in
+            guard existing.automatic, existing.captureSource == opposite,
+                  let stamp = existing.receivedAt, abs(now.timeIntervalSince(stamp)) <= 120,
+                  existing.currency == row.currency, existing.units == row.units else { return false }
+            return existing.matchName == name
+        }) {
+            rows[i].captureSource = .both
+        } else {
+            rows.insert(incoming, at: 0)
+        }
         try store(rows)
     }
 
@@ -164,6 +185,8 @@ actor Ledger {
             case "delete": rows.remove(at: index)
             case "save":
                 item.automatic = rows[index].automatic
+                item.captureSource = rows[index].captureSource
+                item.receivedAt = rows[index].receivedAt
                 try item.validate()
                 rows[index] = item
             default: throw LedgerError.record
@@ -293,5 +316,60 @@ extension Expense {
         guard let number else { throw LedgerError.amount }
         guard let iso else { throw LedgerError.currency }
         return try captured(amount:number,merchant:merchant,code:iso)
+    }
+}
+
+// Only derived purchase fields reach the ledger. Never persist alert text.
+enum CaptureSource: String, Codable, Sendable {
+    case wallet, bank, both
+}
+
+enum BankAlert {
+    private static let blocked = #"(?i)\b(?:otp|pin|passcode|discount|win|earn|save|promo|promotion|eligible|minimum|approve|confirm|dispute|unsuccessful|code|cvv|password|verification|verify|one[ -]?time|declined|rejected|failed|unsuccessful|denied|cancelled|canceled|pending|request|attempt|reversal|reversed|refund\w*|credited|deposit|withdrawal|transfer|cashback|reward\w*|offer\w*|due|scheduled|authori[sz]ation|not|never)\b|رمز|كلمة (?:المرور|السر)|تحقق|تأكيد|تأكيدية|تفعيل|مرفوض|رفض|ملغ|إلغاء|الغاء|لم تتم|لم يتم|فشل|استرداد|استرجاع|إرجاع|إيداع|ايداع|تحويل|سحب|معلق|احصل|اربح|خصم يصل|عرض خاص|مكافأة|مستحق"#
+    private static let purchase = #"(?i)\b(?:purchase|purchased|spent|paid|debited|charged|pos|payment successful|successful (?:card )?(?:payment|transaction)|card (?:was )?used|used (?:for|at))\b|شراء|مشتريات|تم (?:ال)?(?:دفع|خصم|سداد|استخدام)|دفعت|خصمت|عملية دفع"#
+    private static let balance = #"(?i)\b(?:(?:available|remaining|current|new|avail\.?)\s*(?:balance|bal|limit|credit)|balance|bal\.|remaining limit|credit limit)\b|الرصيد|رصيدك|المبلغ المتاح|الحد المتاح"#
+    private static let codes = Expense.scales.keys.sorted().joined(separator:"|")
+    private static let moneyPattern = #"(?i)(?<![\p{L}\d])(\#(codes)|د\.?\s?إ\.?|درهم|€|£)\s*([0-9]+(?:,[0-9]{3})*(?:\.[0-9]{1,3})?)(?![0-9]|[.,][0-9])|(?<![0-9.,])([0-9]+(?:,[0-9]{3})*(?:\.[0-9]{1,3})?)\s*(\#(codes)|د\.?\s?إ\.?|درهم|€|£)(?!\p{L})"#
+    private static let shop = #"(?i)(?:^|[\s,،;])(?:at|to|from|merchant|لدى|عند|من|التاجر|اسم التاجر|في)(?:\s*[:：-]\s*|\s+)([^,،;|:\n]{1,100}?)(?=\s+(?:at|لدى|عند|on|using|via|with|for|by|card|dated|date|ref|in|بتاريخ|بمبلغ|عبر|باستخدام|بواسطة|رقم|على|في|من)\b|[,،;|:\n]|$)"#
+    private static let privateData = #"(?i)\d(?:[ -]?\d){3}|[*xX•]{2}|https?://|@|\b(?:card|account|ending|debit|credit|visa|mastercard|iban|apple pay|your|purchase|payment|used)\b|بطاق|حساب|المنتهي|عملية"#
+
+    static func parse(app:String,title:String,body:String,now:Date = Date()) -> Expense? {
+        guard !app.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty,
+              title.utf8.count + body.utf8.count <= 4096 else { return nil }
+        var text = title + "\n" + body
+        for (i,digit) in "٠١٢٣٤٥٦٧٨٩۰۱۲۳۴۵۶۷۸۹".enumerated() {
+            text = text.replacingOccurrences(of:String(digit),with:String(i%10))
+        }
+        text = text.replacingOccurrences(of:"٫",with:".").replacingOccurrences(of:"٬",with:",")
+            .replacingOccurrences(of:#"[\u200E\u200F\u061C\u202A-\u202E\u2066-\u2069]"#,with:"",options:.regularExpression)
+        guard text.range(of:blocked,options:.regularExpression) == nil else { return nil }
+        if let stop = text.range(of:balance,options:.regularExpression) {
+            text = String(text[..<stop.lowerBound])
+        }
+        guard text.range(of:purchase,options:.regularExpression) != nil,
+              let amounts = try? NSRegularExpression(pattern:moneyPattern),
+              let shops = try? NSRegularExpression(pattern:shop) else { return nil }
+        let source = text as NSString
+        let full = NSRange(location:0,length:source.length)
+        var payment: (Double,String,NSRange)?
+        for match in amounts.matches(in:text,range:full) {
+            let prefix = match.range(at:1).location != NSNotFound
+            let raw = source.substring(with:match.range(at:prefix ? 1 : 4)).uppercased()
+            let code = raw.hasPrefix("د") ? "AED" : raw == "€" ? "EUR" : raw == "£" ? "GBP" : raw
+            guard Expense.scales[code] != nil else { continue }
+            let value = source.substring(with:match.range(at:prefix ? 2 : 3)).replacingOccurrences(of:",",with:"")
+            guard payment == nil, let number = Double(value) else { return nil }
+            payment = (number,code,match.range)
+        }
+        guard let (amount,code,range) = payment else { return nil }
+        let masked = source.replacingCharacters(in:range,with:";") as NSString
+        for match in shops.matches(in:masked as String,range:NSRange(location:0,length:masked.length)).reversed() {
+            let name = masked.substring(with:match.range(at:1))
+                .trimmingCharacters(in:CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn:".-")))
+            guard name.rangeOfCharacter(from:.letters) != nil,
+                  name.range(of:privateData,options:.regularExpression) == nil else { continue }
+            return try? Expense.captured(amount:amount,merchant:name,code:code,now:now)
+        }
+        return nil
     }
 }

@@ -103,7 +103,7 @@ struct Editor: View {
                     Picker(tr(18),selection:$entry.category) {
                         ForEach(categories.indices,id:\.self) { Text(tr(29+$0)).tag(categories[$0]) }
                     }
-                    if entry.automatic { LabeledContent(tr(14),value:tr(16)) }
+                    if entry.automatic { LabeledContent(tr(14),value:entry.captureLabel) }
                 }
                 if !error.isEmpty { Text(error).font(.footnote).foregroundStyle(.red) }
                 if !entry.id.isEmpty {
@@ -161,13 +161,46 @@ struct Editor: View {
     }
 }
 
+private var automationTitle: String {
+    languageCode == "ar" ? "Apple Pay وإشعارات البنك" : "Apple Pay & bank alerts"
+}
+
+private extension Expense {
+    var captureLabel: String {
+        switch captureSource {
+        case .wallet: return "Apple Pay"
+        case .bank: return languageCode == "ar" ? "إشعار البنك" : "Bank alert"
+        case .both: return languageCode == "ar" ? "Apple Pay وإشعار البنك" : "Apple Pay + bank alert"
+        case nil: return automatic ? tr(16) : tr(17)
+        }
+    }
+}
+
 struct Guide: View {
     @Environment(\.openURL) var open
     @Environment(\.dismiss) var dismiss
     var body: some View {
         List {
-            Text(tr(41))
+            Section("Apple Pay") { Text(tr(41)) }
+            Section(languageCode == "ar" ? "إشعار البنك · iOS 27" : "Bank alert · iOS 27") {
+                if languageCode == "ar" {
+                    Text("احتفظ بأتمتة المحفظة. أضف أتمتة ثانية عند تلقي إشعار من تطبيق البنك فقط، مثل ADIB Mobile، واختر التشغيل فورًا.")
+                    Text("أضف «سجل صرفية بعملة المعاملة» ووسّع الإجراء. اترك حقول المحفظة فارغة واختر من متغيّر الإشعار الحقول التالية.")
+                    LabeledContent("تطبيق البنك",value:"تطبيق")
+                    LabeledContent("عنوان الإشعار",value:"العنوان الرئيسي")
+                    LabeledContent("نص الإشعار",value:"النص")
+                    Text("إذا جمعت المشغّلين، استخدم «إذا كان الإشعار يتضمن أي قيمة» للبنك، و«وإلا» للمحفظة. لا تفعّل أتمتة ثانية لنفس المصدر.")
+                    Text("تتم القراءة على جهازك. نحتاج مبلغًا وعملة وتاجرًا واضحين. نطابق المصدرين خلال دقيقتين، فراجع أول عملية للتأكد من تطابق اسم التاجر.")
+                } else {
+                    Text("Keep the Wallet automation. Add a Run Immediately notification automation for your bank app only. Expand the same Sarf action and leave the Wallet fields blank.")
+                    Text("Map App, Title and Body from Notification to the three bank fields. For a combined automation use If Notification has any value, Otherwise Wallet. Avoid duplicate triggers.")
+                    Text("Processed on device. A clear purchase, amount, currency and merchant are required. Matching purchases from both sources are paired within two minutes. Check the first purchase.")
+                }
+            }
             Text("Sarf · سجل صرفية بعملة المعاملة").font(.footnote)
+            NavigationLink(languageCode == "ar" ? "جرّب قراءة إشعار" : "Preview a bank alert") {
+                AlertPreview()
+            }
             Section("WalletAmount") {
                 if languageCode == "ar" {
                     Text("إذا ما وصلت العملة تلقائيًا، استخدم هالطريقة في نفس الأتمتة.")
@@ -181,7 +214,38 @@ struct Guide: View {
                 }
             }
             Button(tr(16)) { if let url = URL(string:"shortcuts://") { open(url) } }
-        }.navigationTitle(tr(4))
+        }.navigationTitle(automationTitle)
+    }
+}
+
+private struct AlertPreview: View {
+    @State private var sample = ""
+    private var arabic: Bool { languageCode == "ar" }
+
+    var body: some View {
+        Form {
+            Section {
+                TextField(arabic ? "عنوان الإشعار ونصّه" : "Title and body",text:$sample,axis:.vertical)
+                    .lineLimit(3...7).autocorrectionDisabled().textInputAutocapitalization(.never)
+                Button(arabic ? "جرّب مثال" : "Try an example") {
+                    sample = arabic ? "تم شراء بمبلغ ١٢٫٥٠ د.إ لدى المقهى، الرصيد ٣٠ درهم" : "Purchase AED 12.50 at Cafe. Available balance AED 30"
+                }
+            } footer: {
+                Text(arabic ? "المعاينة محلية ولا تسجّل مصروف. احذف أي بيانات شخصية أو أرقام بطاقات قبل اللصق." : "Local preview only. Remove personal and card details before pasting.")
+            }
+            if !sample.isEmpty {
+                Section {
+                    if let row = BankAlert.parse(app:"Preview",title:"",body:sample) {
+                        LabeledContent(tr(13),value:row.merchant)
+                        LabeledContent(tr(22),value:row.price)
+                    } else {
+                        Text(arabic ? "ما قدرنا نحدد عملية شراء واضحة. هالإشعار ما بينسجّل." : "No clear purchase detected. This alert would be skipped.")
+                    }
+                    Button(arabic ? "مسح" : "Clear") { sample = "" }
+                }
+            }
+        }.navigationTitle(arabic ? "معاينة الإشعار" : "Alert preview")
+            .navigationBarTitleDisplayMode(.inline)
     }
 }
 
@@ -282,7 +346,7 @@ struct Preferences: View {
                             Text(Locale(identifier:id).localizedString(forLanguageCode:id) ?? id).tag(id)
                         }
                     }
-                    NavigationLink(tr(4)) { Guide() }
+                    NavigationLink(automationTitle) { Guide() }
                 }
                 Section {
                     Picker(paperText(0),selection:$side) {
@@ -367,7 +431,7 @@ struct ExpenseDetails: View {
                     Divider()
                     LabeledContent(tr(18),value:tr(29 + Badge(entry:entry,size:30).index))
                     Divider()
-                    LabeledContent(tr(14),value:entry.automatic ? tr(16) : tr(17))
+                    LabeledContent(tr(14),value:entry.captureLabel)
                 }.padding(18).background(Color(white:0.96),in:RoundedRectangle(cornerRadius:20))
                 Button(action:edit) {
                     Text(languageCode == "ar" ? "تعديل" : "Edit")

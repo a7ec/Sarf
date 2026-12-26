@@ -7,7 +7,7 @@ extension Notification.Name {
 
 struct WalletExpenseIntent: AppIntent {
     static var title: LocalizedStringResource = "سجل صرفية بعملة المعاملة"
-    static var description = IntentDescription("اربط التاجر والمبلغ مع العملة. أو اترك المبلغ الأول فارغًا واختر قيمة المبلغ ورمز العملة من متغيّر WalletAmount.")
+    static var description = IntentDescription("اربط المبلغ والتاجر من المحفظة، أو التطبيق والعنوان والنص من إشعار البنك. استخدم مصدرًا واحدًا في كل فرع.")
     static var openAppWhenRun: Bool = false
 
     @Parameter(title: "المبلغ مع العملة")
@@ -22,19 +22,40 @@ struct WalletExpenseIntent: AppIntent {
     @Parameter(title: "التاجر")
     var merchant: String?
 
+    @Parameter(title: "تطبيق البنك")
+    var bankApp: String?
+
+    @Parameter(title: "عنوان الإشعار")
+    var alertTitle: String?
+
+    @Parameter(title: "نص الإشعار")
+    var alertBody: String?
+
     static var parameterSummary: some ParameterSummary {
         Summary("سجل \(\.$payment) عند \(\.$merchant)") {
             \.$number
             \.$iso
+            \.$bankApp
+            \.$alertTitle
+            \.$alertBody
         }
     }
 
     func perform() async throws -> some IntentResult {
-        let value = payment.flatMap { Double(String(describing:$0.amount)) }
-        if payment != nil && value == nil { throw LedgerError.amount }
-        let item = try Expense.wallet(amount:value,currency:payment?.currencyCode,
-                                      number:number,iso:iso,merchant:merchant)
-        try await Ledger.shared.capture(item)
+        let now = Date()
+        if payment != nil || number != nil {
+            let value = payment.flatMap { Double(String(describing:$0.amount)) }
+            if payment != nil && value == nil { throw LedgerError.amount }
+            let item = try Expense.wallet(amount:value,currency:payment?.currencyCode,
+                                          number:number,iso:iso,merchant:merchant)
+            try await Ledger.shared.capture(item,source:.wallet,at:now)
+        } else if let app = bankApp {
+            guard let item = BankAlert.parse(app:app,title:alertTitle ?? "",body:alertBody ?? "",now:now)
+                else { return .result() }
+            try await Ledger.shared.capture(item,source:.bank,at:now)
+        } else {
+            throw LedgerError.amount
+        }
         await MainActor.run {
             NotificationCenter.default.post(name:.sarfChanged, object:nil)
         }

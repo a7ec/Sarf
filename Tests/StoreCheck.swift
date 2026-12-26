@@ -6,6 +6,7 @@ struct StoreCheck {
         let path = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: path) }
         let ledger = Ledger(file: path)
+        try await checkBankAlerts()
         let empty = try await ledger.read()
         precondition(empty.isEmpty)
         let payment = try Expense.captured(amount: 19.95, merchant: " Café ", code: "eur")
@@ -114,5 +115,50 @@ struct StoreCheck {
         precondition(weeks[4].last == 29 && weeks[4].average == nil)
         precondition(PurchaseWeek.report(feb,items:[first],rates:fx,code:"JPY")[0].average == nil)
         print("Store checks passed")
+    }
+
+    static func checkBankAlerts() async throws {
+        func alert(_ text:String) -> Expense? {
+            BankAlert.parse(app:"ADIB Mobile",title:"",body:text)
+        }
+        let arabic = alert("تم شراء بمبلغ ١٢٫٥٠ د.إ لدى المقهى، الرصيد ٣٠ درهم")
+        precondition(arabic?.units == 1250 && arabic?.merchant == "المقهى")
+        precondition(alert("تم خصم مبلغ ٢٥ درهم من بطاقتك لدى إينوك بتاريخ ٢٧/١٢")?.merchant == "إينوك")
+        precondition(alert("Purchase at Shop for OMR 2.125")?.units == 2125)
+        precondition(alert("Card used for 20 AED at Carrefour using card **1234")?.currency == "AED")
+        for text in ["OTP for purchase AED 99 at Shop","رمز التحقق لشراء ٥ درهم لدى متجر",
+                     "Purchase declined AED 2 at Shop","Refund for purchase AED 1 at Shop",
+                     "Purchase AED 1 USD 2 at Shop","Purchase at Shop. Available balance AED 55",
+                     "Purchase AED 22 at card ending 1111","Paid 20 at Shop","Purchase AED 1,25 at Shop",
+                     "تم رفض عملية شراء ٥ درهم لدى متجر","Purchase AED 99 at Shop 123456"] {
+            precondition(alert(text) == nil)
+        }
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at:file) }
+        let ledger = Ledger(file:file)
+        let now = Date()
+        let item = BankAlert.parse(app:"ADIB Mobile",title:"Card purchase",
+                                   body:"AED 80.00 at ADNOC. Avail Bal AED 100",now:now)!
+        let wallet = try Expense.captured(amount:80,merchant:"Adnoc",code:"AED",now:now)
+        try await ledger.capture(item,source:.bank,at:now)
+        try await ledger.capture(wallet,source:.wallet,at:now.addingTimeInterval(30))
+        let paired = try await ledger.read()
+        precondition(paired.count == 1 && paired.first?.captureSource == .both)
+        let stored = try String(contentsOf:file,encoding:.utf8)
+        precondition(!stored.contains("Avail Bal") && !stored.contains("ADIB Mobile"))
+        func another(_ value:Expense) -> Expense {
+            var copy = value
+            copy.id = UUID().uuidString
+            return copy
+        }
+        try await ledger.capture(another(wallet),source:.wallet,at:now)
+        try await ledger.capture(another(item),source:.bank,at:now)
+        let matched = try await ledger.read()
+        precondition(matched.count == 2 && matched.allSatisfy { $0.captureSource == .both })
+        try await ledger.capture(another(wallet),source:.wallet,at:now)
+        try await ledger.capture(another(wallet),source:.wallet,at:now)
+        try await ledger.capture(another(item),source:.bank,at:now.addingTimeInterval(121))
+        let distinct = try await ledger.read()
+        precondition(distinct.count == 5)
     }
 }
