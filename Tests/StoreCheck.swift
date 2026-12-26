@@ -60,6 +60,20 @@ struct StoreCheck {
         precondition(abs((fx.total([payment,omr],"AED") ?? 0) - 80.8) < 0.00001)
         precondition(fx.total([payment],"JPY") == nil)
         precondition(fx.total([payment],"EUR") == 19.95)
+        let direct = try Expense.wallet(amount:19.95,currency:"EUR",number:nil,iso:nil,merchant:"Shop")
+        let split = try Expense.wallet(amount:nil,currency:nil,number:19.95,iso:" eur ",merchant:"Shop")
+        precondition(direct.currency == split.currency && direct.units == split.units)
+        precondition((try? Expense.wallet(amount:nil,currency:nil,number:1,iso:nil,merchant:nil)) == nil)
+        precondition((try? Expense.wallet(amount:2,currency:"USD",number:3,iso:"AED",merchant:nil)) == nil)
+        var a = payment, b = payment, c = payment
+        a.date = feb.key(8)
+        b.date = feb.next(-1).key(8)
+        c.date = feb.next(-1).key(30)
+        a.units *= 2
+        let delta = SpendingChange(month:feb,through:31,items:[a],previous:[b,c],rates:fx,code:"EUR")
+        precondition(delta?.days == 29 && delta?.ratio == 1)
+        precondition(SpendingChange(month:feb,through:7,items:[a],previous:[b],rates:fx,code:"EUR") == nil)
+        precondition(SpendingChange(month:feb,through:9,items:[a],previous:[b],rates:fx,code:"JPY") == nil)
         var another = payment
         another.merchant = "Other"
         let colors = Expense.palette([another,payment,payment])

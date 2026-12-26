@@ -263,3 +263,35 @@ struct PurchaseWeek {
         }
     }
 }
+
+struct SpendingChange {
+    let days: Int
+    let previous: Double
+    let ratio: Double
+
+    init?(month: Month, through limit: Int, items: [Expense], previous rows: [Expense], rates: Rates, code: String) {
+        let prior = month.next(-1)
+        let end = min(limit,month.count,prior.count)
+        guard end > 0, prior.year >= 1900 else { return nil }
+        let currentRows = items.filter { $0.date >= month.key(1) && $0.date <= month.key(end) }
+        let priorRows = rows.filter { $0.date >= prior.key(1) && $0.date <= prior.key(end) }
+        guard !currentRows.isEmpty, let now = rates.total(currentRows,code),
+              let before = rates.total(priorRows,code), before > 0 else { return nil }
+        days = end
+        previous = before
+        ratio = (now-before)/before
+    }
+}
+
+extension Expense {
+    // WalletAmount can arrive as one typed value or as its two properties.
+    static func wallet(amount:Double?, currency:String?, number:Double?, iso:String?, merchant:String?) throws -> Expense {
+        if let amount, let currency {
+            guard number == nil, iso?.isEmpty != false else { throw LedgerError.record }
+            return try captured(amount:amount,merchant:merchant,code:currency)
+        }
+        guard let number else { throw LedgerError.amount }
+        guard let iso else { throw LedgerError.currency }
+        return try captured(amount:number,merchant:merchant,code:iso)
+    }
+}

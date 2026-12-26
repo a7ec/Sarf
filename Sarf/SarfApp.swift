@@ -168,6 +168,18 @@ struct Guide: View {
         List {
             Text(tr(41))
             Text("Sarf · سجل صرفية بعملة المعاملة").font(.footnote)
+            Section("WalletAmount") {
+                if languageCode == "ar" {
+                    Text("إذا ما وصلت العملة تلقائيًا، استخدم هالطريقة في نفس الأتمتة.")
+                    Text("١. قبل إجراء صرفياتي، أضف «تعيين متغير» وسمّه WalletAmount. اختر «المبلغ» من المعاملة.")
+                    Text("٢. في إجراء صرفياتي، اترك «المبلغ مع العملة» فارغًا واربط «التاجر» بالمعاملة.")
+                    Text("٣. وسّع الإجراء. من WalletAmount اختر Currency Amount اللي تحت Currency Code للقيمة، واختر Currency Code لرمز العملة.")
+                    Text("استخدم طريقة وحدة بس عشان ما تتكرر العملية.")
+                } else {
+                    Text("If currency is missing, set WalletAmount to Transaction → Amount before the Sarf action. Leave the combined amount empty and map Merchant directly.")
+                    Text("Expand the same action. From WalletAmount choose the lower Currency Amount for the number and Currency Code for the code. Use only one method.")
+                }
+            }
             Button(tr(16)) { if let url = URL(string:"shortcuts://") { open(url) } }
         }.navigationTitle(tr(4))
     }
