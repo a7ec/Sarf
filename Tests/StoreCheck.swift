@@ -64,7 +64,20 @@ struct StoreCheck {
         another.merchant = "Other"
         let colors = Expense.palette([another,payment,payment])
         precondition(colors.count == 2 && colors[another.colorKey] != colors[payment.colorKey])
-        precondition(abs(colors[another.colorKey]! - colors[payment.colorKey]!) > 0.3)
+        var later = payment
+        later.date = "2029-01-03"
+        later.merchant = "  CAFÉ "
+        var saved = Expense.palette([later,another],saved:colors)
+        precondition(later.colorKey == payment.colorKey && saved == colors)
+        precondition(!Expense.assign(colors[another.colorKey]!,to:later.colorKey,in:&saved))
+        precondition(Expense.assign(91,to:later.colorKey,in:&saved))
+        precondition(Expense.palette([payment],saved:saved)[payment.colorKey] == 91)
+        let many = (0..<500).map { i -> Expense in
+            var item = payment
+            item.merchant = "Shop " + String(i)
+            return item
+        }
+        precondition(Set(Expense.palette(many,saved:saved).values).count == 502)
         var first = payment, sunday = omr, monday = payment, outside = payment
         first.date = feb.key(1)
         sunday.date = feb.key(6)

@@ -23,3 +23,8 @@ print('Verified iPhone archive, Sarf ID, build number, resources, arm64 and Wall
 PY
 python3 ci/export_options.py
 plutil -lint "$RUNNER_TEMP/ExportOptions.plist"
+widget="$app/PlugIns/SarfWidgets.appex"
+test "$(plutil -extract CFBundleIdentifier raw "$widget/Info.plist")" = dev.a7med.sarf.widgets
+test "$(plutil -extract CFBundleVersion raw "$widget/Info.plist")" = "$build"
+test "$(plutil -extract NSExtension.NSExtensionPointIdentifier raw "$widget/Info.plist")" = com.apple.widgetkit-extension
+lipo "$widget/SarfWidgets" -verify_arch arm64

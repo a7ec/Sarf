@@ -4,6 +4,61 @@
  classes = {};
  objectVersion = 56;
  objects = {
+  ABCD00000000000000000015 = {isa=XCBuildConfiguration; name=Release; buildSettings={
+    APPLICATION_EXTENSION_API_ONLY = YES;
+    CODE_SIGN_ENTITLEMENTS = Sarf/Shared.entitlements;
+    PROVISIONING_PROFILE_SPECIFIER = "$(SARF_WIDGET_PROFILE)";
+    CODE_SIGN_STYLE = Automatic;
+    DEVELOPMENT_TEAM = UXGVDXFLJ4;
+    CURRENT_PROJECT_VERSION = 1;
+    GENERATE_INFOPLIST_FILE = YES;
+    INFOPLIST_FILE = Widgets/Info.plist;
+    INFOPLIST_KEY_CFBundleDisplayName = "صرفياتي";
+    LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", "@executable_path/../../Frameworks",);
+    MARKETING_VERSION = 0.1.0;
+    PRODUCT_BUNDLE_IDENTIFIER = dev.a7med.sarf.widgets;
+    PRODUCT_NAME = "$(TARGET_NAME)";
+    SKIP_INSTALL = YES;
+    SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+    SUPPORTS_MACCATALYST = NO;
+    SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) WIDGET_EXTENSION";
+    SWIFT_VERSION = 5.0;
+    TARGETED_DEVICE_FAMILY = 1;
+  };};
+  ABCD00000000000000000014 = {isa=XCBuildConfiguration; name=Debug; buildSettings={
+    APPLICATION_EXTENSION_API_ONLY = YES;
+    CODE_SIGN_ENTITLEMENTS = Sarf/Shared.entitlements;
+    PROVISIONING_PROFILE_SPECIFIER = "$(SARF_WIDGET_PROFILE)";
+    CODE_SIGN_STYLE = Automatic;
+    DEVELOPMENT_TEAM = UXGVDXFLJ4;
+    CURRENT_PROJECT_VERSION = 1;
+    GENERATE_INFOPLIST_FILE = YES;
+    INFOPLIST_FILE = Widgets/Info.plist;
+    INFOPLIST_KEY_CFBundleDisplayName = "صرفياتي";
+    LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", "@executable_path/../../Frameworks",);
+    MARKETING_VERSION = 0.1.0;
+    PRODUCT_BUNDLE_IDENTIFIER = dev.a7med.sarf.widgets;
+    PRODUCT_NAME = "$(TARGET_NAME)";
+    SKIP_INSTALL = YES;
+    SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+    SUPPORTS_MACCATALYST = NO;
+    SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) WIDGET_EXTENSION";
+    SWIFT_VERSION = 5.0;
+    TARGETED_DEVICE_FAMILY = 1;
+  };};
+  ABCD00000000000000000013 = {isa=XCConfigurationList; buildConfigurations=(ABCD00000000000000000014,ABCD00000000000000000015,); defaultConfigurationIsVisible=0; defaultConfigurationName=Release;};
+  ABCD00000000000000000012 = {isa=PBXNativeTarget; buildConfigurationList=ABCD00000000000000000013; buildPhases=(ABCD00000000000000000008,); buildRules=(); dependencies=(); name=SarfWidgets; productName=SarfWidgets; productReference=ABCD00000000000000000003; productType="com.apple.product-type.app-extension";};
+  ABCD00000000000000000011 = {isa=PBXTargetDependency; target=ABCD00000000000000000012; targetProxy=ABCD00000000000000000010;};
+  ABCD00000000000000000010 = {isa=PBXContainerItemProxy; containerPortal=E00000000000000000000002; proxyType=1; remoteGlobalIDString=ABCD00000000000000000012; remoteInfo=SarfWidgets;};
+  ABCD00000000000000000009 = {isa=PBXCopyFilesBuildPhase; buildActionMask=2147483647; dstPath=""; dstSubfolderSpec=13; files=(ABCD00000000000000000007,); name="Embed App Extensions"; runOnlyForDeploymentPostprocessing=0;};
+  ABCD00000000000000000008 = {isa=PBXSourcesBuildPhase; buildActionMask=2147483647; files=(ABCD00000000000000000005,ABCD00000000000000000006,); runOnlyForDeploymentPostprocessing=0;};
+  ABCD00000000000000000007 = {isa=PBXBuildFile; fileRef=ABCD00000000000000000003; settings={ATTRIBUTES=(RemoveHeadersOnCopy,);};};
+  ABCD00000000000000000006 = {isa=PBXBuildFile; fileRef=ABCD00000000000000000002;};
+  ABCD00000000000000000005 = {isa=PBXBuildFile; fileRef=ABCD00000000000000000001;};
+  ABCD00000000000000000004 = {isa=PBXBuildFile; fileRef=ABCD00000000000000000001;};
+  ABCD00000000000000000003 = {isa=PBXFileReference; explicitFileType="wrapper.app-extension"; path=SarfWidgets.appex; sourceTree=BUILT_PRODUCTS_DIR;};
+  ABCD00000000000000000002 = {isa=PBXFileReference; lastKnownFileType=sourcecode.swift; path=Widgets/SarfWidgets.swift; sourceTree=SOURCE_ROOT;};
+  ABCD00000000000000000001 = {isa=PBXFileReference; lastKnownFileType=sourcecode.swift; path=WidgetSummary.swift; sourceTree="<group>";};
   A00000000000000000000001 = {isa = PBXBuildFile; fileRef = B00000000000000000000001; };
   A00000000000000000000002 = {isa = PBXBuildFile; fileRef = B00000000000000000000002; };
   A00000000000000000000003 = {isa = PBXBuildFile; fileRef = B00000000000000000000003; };
@@ -15,17 +70,17 @@
   B00000000000000000000004 = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CalendarScreen.swift; sourceTree = "<group>"; };
   B00000000000000000000005 = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
   B00000000000000000000006 = {isa = PBXFileReference; explicitFileType = wrapper.application; path = Sarf.app; sourceTree = BUILT_PRODUCTS_DIR; };
-  C00000000000000000000001 = {isa = PBXGroup; children = (C00000000000000000000002,C00000000000000000000003,); sourceTree = "<group>"; };
-  C00000000000000000000002 = {isa = PBXGroup; children = (B00000000000000000000001,B00000000000000000000002,B00000000000000000000003,B00000000000000000000004,B00000000000000000000005,); path = Sarf; sourceTree = "<group>"; };
-  C00000000000000000000003 = {isa = PBXGroup; children = (B00000000000000000000006,); name = Products; sourceTree = "<group>"; };
-  D00000000000000000000001 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (A00000000000000000000001,A00000000000000000000002,A00000000000000000000003,A00000000000000000000004,); runOnlyForDeploymentPostprocessing = 0; };
+  C00000000000000000000001 = {isa = PBXGroup; children = (C00000000000000000000002,ABCD00000000000000000002,C00000000000000000000003,); sourceTree = "<group>"; };
+  C00000000000000000000002 = {isa = PBXGroup; children = (B00000000000000000000001,ABCD00000000000000000001,B00000000000000000000002,B00000000000000000000003,B00000000000000000000004,B00000000000000000000005,); path = Sarf; sourceTree = "<group>"; };
+  C00000000000000000000003 = {isa = PBXGroup; children = (B00000000000000000000006,ABCD00000000000000000003,); name = Products; sourceTree = "<group>"; };
+  D00000000000000000000001 = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (A00000000000000000000001,ABCD00000000000000000004,A00000000000000000000002,A00000000000000000000003,A00000000000000000000004,); runOnlyForDeploymentPostprocessing = 0; };
   D00000000000000000000002 = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
   D00000000000000000000003 = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (A00000000000000000000005,); runOnlyForDeploymentPostprocessing = 0; };
   E00000000000000000000001 = {
     isa = PBXNativeTarget;
     buildConfigurationList = F00000000000000000000002;
-    buildPhases = (D00000000000000000000001,D00000000000000000000002,D00000000000000000000003,);
-    buildRules = (); dependencies = (); name = Sarf; productName = Sarf;
+    buildPhases = (D00000000000000000000001,D00000000000000000000002,D00000000000000000000003,ABCD00000000000000000009,);
+    buildRules = (); dependencies = (ABCD00000000000000000011,); name = Sarf; productName = Sarf;
     productReference = B00000000000000000000006; productType = "com.apple.product-type.application";
   };
   E00000000000000000000002 = {
@@ -35,7 +90,7 @@
     compatibilityVersion = "Xcode 14.0"; developmentRegion = ar; hasScannedForEncodings = 0;
     knownRegions = (ar,en,Base,); mainGroup = C00000000000000000000001;
     productRefGroup = C00000000000000000000003; projectDirPath = ""; projectRoot = "";
-    targets = (E00000000000000000000001,);
+    targets = (E00000000000000000000001,ABCD00000000000000000012,);
   };
   F00000000000000000000001 = {isa = XCConfigurationList; buildConfigurations = (F00000000000000000000003,F00000000000000000000004,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release;};
   F00000000000000000000002 = {isa = XCConfigurationList; buildConfigurations = (F00000000000000000000005,F00000000000000000000006,); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release;};
@@ -43,6 +98,8 @@
   F00000000000000000000004 = {isa = XCBuildConfiguration; name = Release; buildSettings = {CLANG_ENABLE_MODULES = YES; CLANG_ENABLE_OBJC_ARC = YES; IPHONEOS_DEPLOYMENT_TARGET = 17.0; SDKROOT = iphoneos; SWIFT_COMPILATION_MODE = wholemodule; VALIDATE_PRODUCT = YES; };};
   F00000000000000000000005 = {isa = XCBuildConfiguration; name = Debug; buildSettings = {
     ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+    CODE_SIGN_ENTITLEMENTS = Sarf/Shared.entitlements;
+    PROVISIONING_PROFILE_SPECIFIER = "$(SARF_APP_PROFILE)";
     CODE_SIGN_STYLE = Automatic;
     DEVELOPMENT_TEAM = UXGVDXFLJ4;
     CURRENT_PROJECT_VERSION = 1;
@@ -62,6 +119,8 @@
   };};
   F00000000000000000000006 = {isa = XCBuildConfiguration; name = Release; buildSettings = {
     ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+    CODE_SIGN_ENTITLEMENTS = Sarf/Shared.entitlements;
+    PROVISIONING_PROFILE_SPECIFIER = "$(SARF_APP_PROFILE)";
     CODE_SIGN_STYLE = Automatic;
     DEVELOPMENT_TEAM = UXGVDXFLJ4;
     CURRENT_PROJECT_VERSION = 1;

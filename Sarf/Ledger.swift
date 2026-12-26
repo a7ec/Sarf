@@ -42,25 +42,26 @@ struct Expense: Codable, Sendable {
     }()
     var value: Double { Double(units) / Double(Self.scales[currency] ?? 100) }
     var colorKey: String {
-        String(date.prefix(7)) + "|" + merchant.trimmingCharacters(in:.whitespacesAndNewlines).lowercased()
+        merchant.split(whereSeparator: { $0.isWhitespace }).joined(separator:" ").lowercased()
     }
-    static func palette(_ rows: [Expense]) -> [String:Double] {
-        var colors = [String:Double]()
-        var used = [String:Set<Int>]()
+    static func palette(_ rows: [Expense], saved: [String:Int] = [:]) -> [String:Int] {
+        var colors = saved
+        var used = Set(colors.values)
+        var slot = 0
         for row in rows.reversed() {
             let key = row.colorKey
-            if colors[key] != nil { continue }
-            let month = String(row.date.prefix(7))
-            var hue = month.utf8.reduce(0) { ($0 * 131 + Int($1)) % 36000 }
-            // Spread successive merchants by the golden angle, including similar names.
-            hue = (hue + used[month, default:[]].count * 13751) % 36000
-            if used[month, default:[]].count < 36000 {
-                while used[month, default:[]].contains(hue) { hue = (hue+13751)%36000 }
-            }
-            used[month, default:[]].insert(hue)
-            colors[key] = Double(hue)/36000
+            guard colors[key] == nil else { continue }
+            while used.contains(slot) { slot += 1 }
+            used.insert(slot)
+            colors[key] = slot
         }
         return colors
+    }
+    static func assign(_ slot:Int, to key:String, in colors:inout [String:Int]) -> Bool {
+        guard slot >= 0, colors[key] != nil,
+              !colors.contains(where: { $0.key != key && $0.value == slot }) else { return false }
+        colors[key] = slot
+        return true
     }
     static func captured(amount: Double, merchant: String?, code: String, now: Date = Date()) throws -> Expense {
         let c = code.trimmingCharacters(in: .whitespacesAndNewlines).uppercased()
@@ -129,10 +130,17 @@ actor Ledger {
         let data = try JSONEncoder().encode(rows)
         #if os(iOS)
         try data.write(to: path(), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+        if customFile == nil { WidgetSummary.publish(rows) }
         #else
         try data.write(to: path(), options: .atomic)
         #endif
     }
+
+    #if os(iOS)
+    func refreshWidgets() {
+        if let rows = try? read() { WidgetSummary.publish(rows) }
+    }
+    #endif
 
     func capture(_ row: Expense) throws {
         try row.validate()

@@ -36,9 +36,9 @@ struct Badge: View {
     }
     var body: some View {
         let i = index
-        let color = Color(hue:palette[entry.colorKey] ?? 0.6,saturation:0.76,brightness:0.76)
+        let color = merchantTint(palette[entry.colorKey] ?? 0)
         Image(systemName: ["bag","cup.and.saucer.fill","cart.fill","car.fill","fork.knife","fuelpump.fill","bag.fill","play.fill","creditcard.fill"][i])
-            .font(.system(size:size * 0.51,weight:.semibold)).foregroundStyle(.white)
+            .font(.system(size:size * 0.51,weight:.semibold)).foregroundStyle(ink)
             .frame(width:size,height:size).background(color,in:RoundedRectangle(cornerRadius:size*0.26))
     }
 }
@@ -168,10 +168,10 @@ struct Guide: View {
 }
 
 private struct MerchantColors: EnvironmentKey {
-    static let defaultValue: [String:Double] = [:]
+    static let defaultValue: [String:Int] = [:]
 }
 extension EnvironmentValues {
-    var merchantColors: [String:Double] {
+    var merchantColors: [String:Int] {
         get { self[MerchantColors.self] }
         set { self[MerchantColors.self] = newValue }
     }
@@ -313,13 +313,21 @@ private let translations: [String:[String]] = [
 ]
 
 struct ExpenseDetails: View {
+    @Binding var colors: [String:Int]
+    @State private var choosingColor = false
     let entry: Expense
     let edit: () -> Void
     @Environment(\.dismiss) private var dismiss
     var body: some View {
         NavigationStack {
-            VStack(spacing:20) {
-                Badge(entry:entry,size:64).padding(.top,20)
+            ScrollView {
+            VStack(spacing:16) {
+                Button { choosingColor = true } label: {
+                    VStack(spacing:7) {
+                        Badge(entry:entry,size:58)
+                        Label(colorTitle,systemImage:"paintpalette").font(.subheadline.weight(.medium))
+                    }.padding(.top,8)
+                }.sheet(isPresented:$choosingColor) { MerchantPicker(entry:entry,colors:$colors) }
                 Text(entry.merchant).font(.title2.bold())
                 Text(entry.price).font(.system(size:36,weight:.semibold,design:.rounded))
                 VStack(spacing:12) {
@@ -335,7 +343,7 @@ struct ExpenseDetails: View {
                         .padding().background(.black,in:RoundedRectangle(cornerRadius:16))
                 }
                 Spacer()
-            }.padding(24).navigationTitle(tr(24)).navigationBarTitleDisplayMode(.inline)
+            }.padding(20) }.navigationTitle(tr(24)).navigationBarTitleDisplayMode(.inline)
                 .toolbar { Button(tr(21)) { dismiss() } }
         }.tint(.black).environment(\.layoutDirection,direction(languageCode))
             .presentationDetents([.medium,.large])
@@ -389,3 +397,61 @@ private let periods = [
     "sw": "Mwezi|Wiki|Leo|Mwezi huu|Wiki hii|Siku 30 zilizopita|Siku 7 zilizopita",
 ]
 func periodText(_ i:Int) -> String { (periods[languageCode] ?? periods["en"]!).components(separatedBy:"|")[i] }
+
+private var colorTitle: String {
+    languageCode == "ar" ? "لون التاجر" : "Merchant color"
+}
+
+// Spread the first 24 merchants around the wheel, then vary lightness and chroma.
+func merchantTint(_ slot: Int) -> Color {
+    let band = (slot / 24) % 6
+    let hue = Double((slot % 24) * 11 % 24) / 24
+    let shift = Double((slot / 144) % 12) / 288
+    let chroma = [0.31,0.19,0.43,0.26,0.38,0.22][band]
+    let light = [0.98,0.96,0.97,0.88,0.90,1.0][band]
+    if slot >= 1728 {
+        let i = slot - 1728
+        // Reserve a separate light RGB cube for exceptionally large ledgers.
+        return Color(red:Double(202+i%40)/255,green:Double(202+(i/40)%40)/255,blue:Double(202+(i/1600)%40)/255)
+    }
+    return Color(hue:hue+shift,saturation:chroma,brightness:light)
+}
+private struct MerchantPicker: View {
+    let entry: Expense
+    @Binding var colors: [String:Int]
+    @Environment(\.dismiss) private var dismiss
+    var body: some View {
+        let occupied = Set(colors.filter { $0.key != entry.colorKey }.values)
+        let limit = min(65728,max(144,colors.count+144,(colors[entry.colorKey] ?? 0)+1))
+        NavigationStack {
+            ScrollView {
+                VStack(spacing:8) {
+                    Text(entry.merchant).font(.title2.bold())
+                    Text(languageCode == "ar" ? "يتغير اللون في كل الشهور. القفل يعني ان اللون محجوز لتاجر ثاني." : "Applies to all months. Locked colors belong to other merchants.")
+                        .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                }.padding()
+                LazyVGrid(columns:[GridItem(.adaptive(minimum:44),spacing:10)],spacing:10) {
+                    ForEach(0..<limit,id:\.self) { i in
+                        let locked = occupied.contains(i)
+                        let chosen = colors[entry.colorKey] == i
+                        Button {
+                            var updated = colors
+                            if Expense.assign(i,to:entry.colorKey,in:&updated) {
+                                colors = updated
+                                dismiss()
+                            }
+                        } label: {
+                            RoundedRectangle(cornerRadius:15).fill(merchantTint(i)).frame(height:46)
+                                .overlay {
+                                    if locked { Image(systemName:"lock.fill").font(.caption) }
+                                    if chosen { Image(systemName:"checkmark").bold() }
+                                }
+                        }.buttonStyle(.plain).disabled(locked).accessibilityLabel(colorTitle+" "+String(i+1))
+                            .accessibilityAddTraits(chosen ? .isSelected : [])
+                    }
+                }.padding(.horizontal,18)
+            }.navigationTitle(colorTitle).navigationBarTitleDisplayMode(.inline)
+                .toolbar { Button(tr(21)) { dismiss() } }
+        }.foregroundStyle(ink).tint(ink)
+    }
+}

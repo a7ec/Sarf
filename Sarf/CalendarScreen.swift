@@ -1,6 +1,24 @@
+import Charts
 import SwiftUI
 
+private struct DailyPoint: Identifiable {
+    let day:Int
+    let amount:Double
+    var id:Int { day }
+}
+private let jade = Color(red:0.17,green:0.49,blue:0.41)
 struct CalendarScreen: View {
+    @State private var highlightDay:Int?
+    @State private var highlightWeek:Int?
+    @State private var focusCategory:Int?
+    @State private var colors = UserDefaults.standard.dictionary(forKey:"merchantTints") as? [String:Int] ?? [:]
+    @AppStorage("language") private var displayLanguage = "ar"
+    private func install(_ fresh:[Expense]) {
+        let next = Expense.palette(fresh,saved:colors)
+        if next != colors { colors = next }
+        data = fresh
+    }
+
     @Environment(\.scenePhase) private var phase
     @Environment(\.accessibilityReduceMotion) private var reduce
     @State private var month = Month(Date())
@@ -68,7 +86,7 @@ struct CalendarScreen: View {
         .buttonStyle(.plain)
         .sheet(item:$editor) { item in
             Editor(item) { fresh,row in
-                data = fresh
+                install(fresh)
                 if let row, let d = Month.stamp.date(from:row.date+" "+row.time) {
                     month = Month(d)
                     selected = Month.calendar.component(.day,from:d)
@@ -77,10 +95,13 @@ struct CalendarScreen: View {
             }
         }
         .sheet(item:$detail) { item in
-            ExpenseDetails(entry:item) { detail = nil; DispatchQueue.main.asyncAfter(deadline:.now()+0.4) { editor = item } }
+            ExpenseDetails(colors:$colors,entry:item) { detail = nil; DispatchQueue.main.asyncAfter(deadline:.now()+0.4) { editor = item } }
         }
         .sheet(isPresented:$guide) { Preferences(currency:$currency) }
-        .environment(\.merchantColors,Expense.palette(data))
+        .environment(\.merchantColors,colors)
+        .onChange(of:colors) { _,value in UserDefaults.standard.set(value,forKey:"merchantTints") }
+        .onChange(of:month) { _,_ in highlightDay = nil; highlightWeek = nil; focusCategory = nil }
+        .task(id:currency+displayLanguage+String(rates.time_last_update_unix)) { await Ledger.shared.refreshWidgets() }
         .task(id:data.contains { $0.currency != currency }) { if data.contains(where:{ $0.currency != currency }) { rates = await Rates.updated() } }
         .task { await reload() }
         .onReceive(NotificationCenter.default.publisher(for:.sarfChanged)) { _ in Task { await reload() } }
@@ -95,7 +116,7 @@ struct CalendarScreen: View {
             let now = Date()
             if Month(current) != Month(now) && month == Month(current) { month = Month(now); selected = Month.calendar.component(.day,from:now) }
             current = now
-            data = fresh
+            install(fresh)
 
         } catch { self.error = error.localizedDescription }
     }
@@ -151,7 +172,7 @@ struct CalendarScreen: View {
         let weeks = PurchaseWeek.report(month,items:items,rates:rates,code:currency)
         let total = rates.total(items,currency)
         let amounts = items.compactMap { rates.convert($0,to:currency) }
-        let automatic = items.filter { $0.automatic }
+
         return ScrollView {
             VStack(spacing:16) {
                 HStack {
@@ -167,6 +188,7 @@ struct CalendarScreen: View {
                     SpendFigure(rows:items,rates:rates,code:currency,size:width*0.115)
                     if total == nil { Text(tr(38)).font(.caption) }
                     if items.isEmpty { Text(tr(7)).foregroundStyle(.secondary) }
+                    if !items.isEmpty, total != nil { trend(items) }
                     Divider()
                     HStack {
                         metric(statLabel(1),String(items.count))
@@ -177,16 +199,14 @@ struct CalendarScreen: View {
                         metric(languageCode == "ar" ? "أكبر عملية شراء" : tr(11),amountText(total == nil ? nil : amounts.max()))
                     }
                 }.statCard()
-                weeklyPanel(weeks)
                 if !items.isEmpty {
+                    if let total, total > 0 {
+                        weeklyPanel(weeks)
+                        distribution(items,total:total)
+                    }
                     ranking(tr(13), Dictionary(grouping:items,by: \.colorKey))
-                    ranking(tr(18), Dictionary(grouping:items) { tr(29+Badge(entry:$0,size:30).index) },categoriesOnly:true)
-                    VStack(spacing:12) {
-                        heading(tr(14))
-                        statLine(tr(16),automatic)
-                        statLine(tr(17),items.filter { !$0.automatic })
-                    }.statCard()
                 }
+                if month == Month(current) {
                 VStack(spacing:14) {
                     ForEach(SpendPeriod.allCases) { p in
                         Button { period = p } label: {
@@ -198,7 +218,8 @@ struct CalendarScreen: View {
                         if p != .day { Divider() }
                     }
                 }.statCard()
-            }.padding(.bottom,20).frame(width:width).environment(\.layoutDirection,direction(languageCode))
+                }
+            }.padding(.bottom,28).frame(width:width).environment(\.layoutDirection,direction(languageCode))
         }.frame(maxWidth:.infinity)
     }
     private func periodTitle(_ p: SpendPeriod) -> String {
@@ -237,37 +258,96 @@ struct CalendarScreen: View {
                 .lineLimit(1).minimumScaleFactor(0.55).layoutPriority(1)
         }
     }
+    private func trend(_ rows:[Expense]) -> some View {
+        let groups = Dictionary(grouping:rows,by: \.date)
+        let days = (1...month.count).map { day in
+            DailyPoint(day:day,amount:rates.total(groups[month.key(day)] ?? [],currency) ?? 0)
+        }
+        let peak = days.max { $0.amount < $1.amount }?.day ?? 1
+        let day = min(max(highlightDay ?? peak,1),month.count)
+        return VStack(spacing:10) {
+            HStack {
+                Text(String(day)+" "+month.localizedName)
+                Spacer()
+                Text(amountText(days[day-1].amount)).monospacedDigit()
+            }.font(.subheadline.bold()).foregroundStyle(Color(red:0.14,green:0.41,blue:0.35))
+            Chart(days) { point in
+                BarMark(x:.value(tr(25),point.day),y:.value(tr(22),point.amount))
+                    .cornerRadius(4)
+                    .foregroundStyle(point.day == day ? jade : jade.opacity(0.35))
+                if point.day == day {
+                    RuleMark(x:.value(tr(25),day)).foregroundStyle(jade.opacity(0.25))
+                    PointMark(x:.value(tr(25),day),y:.value(tr(22),point.amount)).foregroundStyle(jade)
+                }
+            }.chartXScale(domain:0...(month.count+1)).chartYAxis(.hidden)
+                .chartXAxis { AxisMarks(values:[1,8,15,22,month.count]) { AxisValueLabel() } }
+                .chartXSelection(value:$highlightDay).frame(height:110)
+                .environment(\.layoutDirection,.leftToRight)
+        }
+    }
     private func weeklyPanel(_ weeks: [PurchaseWeek]) -> some View {
         let peak = weeks.compactMap(\.average).max() ?? 0
+        let active = weeks.first { $0.first == highlightWeek } ?? weeks.last { $0.count > 0 } ?? weeks[0]
         return VStack(spacing:14) {
             heading(statLabel(4))
-            HStack(spacing:0) {
-                Text(periodText(1)).frame(width:56)
-                Text(statLabel(1)).frame(width:58)
-                Text(tr(6)).frame(maxWidth:.infinity)
-                Text(statLabel(3)).frame(maxWidth:.infinity)
-            }.font(.caption).foregroundStyle(.secondary).multilineTextAlignment(.center)
-            ForEach(weeks,id:\.first) { week in
-                VStack(spacing:7) {
-                    HStack(spacing:0) {
-                        Text(week.first == week.last ? String(week.first) : "\(week.first)–\(week.last)")
-                            .environment(\.layoutDirection,.leftToRight).frame(width:56)
-                        Text(String(week.count)).frame(width:58)
-                        Text(week.total.map { money($0,currency) } ?? "—").frame(maxWidth:.infinity)
-                        Text(week.average.map { money($0,currency) } ?? "—").bold().frame(maxWidth:.infinity)
-                    }.font(.subheadline).monospacedDigit().lineLimit(1).minimumScaleFactor(0.5)
-                    GeometryReader { geo in
-                        Capsule().fill(parchment).overlay(alignment:.leading) {
-                            Capsule().fill(Color(red:0.19,green:0.49,blue:0.42))
-                                .frame(width:geo.size.width * CGFloat(peak > 0 ? (week.average ?? 0)/peak : 0))
-                        }
-                    }.frame(height:5).accessibilityHidden(true)
+            HStack(alignment:.bottom,spacing:8) {
+                ForEach(weeks,id:\.first) { week in
+                    let chosen = active.first == week.first
+                    let ratio = peak > 0 ? (week.average ?? 0)/peak : 0
+                    Button { highlightWeek = week.first } label: {
+                        VStack(spacing:8) {
+                            ZStack(alignment:.bottom) {
+                                Capsule().fill(parchment).frame(height:86)
+                                Capsule().fill(chosen ? jade : jade.opacity(0.35))
+                                    .frame(height:week.count == 0 ? 0 : max(5,CGFloat(ratio)*86))
+                            }.frame(width:24)
+                            Text(week.first == week.last ? String(week.first) : "\(week.first)–\(week.last)")
+                                .font(.system(size:12,weight:chosen ? .bold : .regular,design:.rounded))
+                                .lineLimit(1).minimumScaleFactor(0.65)
+                        }.frame(maxWidth:.infinity,minHeight:112).contentShape(Rectangle())
+                    }.accessibilityValue(amountText(week.average)).accessibilityAddTraits(chosen ? .isSelected : [])
                 }
-            }
-            Text((list.contains { $0.currency != currency } ? "≈ " : "") + currency).font(.caption.weight(.medium)).foregroundStyle(.secondary)
+            }.environment(\.layoutDirection,.leftToRight)
+            HStack {
+                metric(statLabel(3),amountText(active.average))
+                metric(statLabel(1),String(active.count))
+                metric(tr(6),amountText(active.total))
+            }.padding(.vertical,12).background(jade.opacity(0.07),in:RoundedRectangle(cornerRadius:15))
         }.statCard()
     }
-    private func ranking(_ title: String,_ groups: [String:[Expense]],categoriesOnly: Bool = false) -> some View {
+    private func distribution(_ items:[Expense],total:Double) -> some View {
+        let groups = Dictionary(grouping:items) { Badge(entry:$0,size:30).index }
+        let slices = groups.keys.sorted().map { id in
+            DailyPoint(day:id,amount:rates.total(groups[id] ?? [],currency) ?? 0)
+        }.sorted { $0.amount > $1.amount }
+        let focus = slices.first { $0.day == focusCategory } ?? slices.first
+        return VStack(spacing:14) {
+            heading(tr(18))
+            Chart(slices) { slice in
+                SectorMark(angle:.value(tr(22),slice.amount),innerRadius:.ratio(0.73),
+                           outerRadius:.ratio(slice.day == focus?.day ? 1 : 0.94),angularInset:1.5)
+                    .cornerRadius(5).foregroundStyle(merchantTint(slice.day))
+                    .accessibilityLabel(tr(29+slice.day))
+            }.frame(height:158).overlay {
+                if let focus {
+                    VStack {
+                        Text(tr(29+focus.day)).font(.caption)
+                        Text((focus.amount/total).formatted(.percent.precision(.fractionLength(0)).locale(appLocale)))
+                            .font(.system(.title,design:.rounded).bold())
+                    }
+                }
+            }
+            ForEach(slices) { slice in
+                Button { focusCategory = slice.day } label: {
+                    HStack {
+                        Circle().fill(merchantTint(slice.day)).frame(width:13,height:13)
+                        statLine(tr(29+slice.day),groups[slice.day] ?? [])
+                    }.frame(minHeight:40).contentShape(Rectangle())
+                }.accessibilityAddTraits(slice.day == focus?.day ? .isSelected : [])
+            }
+        }.statCard()
+    }
+    private func ranking(_ title: String,_ groups: [String:[Expense]]) -> some View {
         let totals = groups.mapValues { rates.total($0,currency) ?? -1 }
         let keys = groups.keys.sorted {
             let lhs = totals[$0] ?? -1, rhs = totals[$1] ?? -1
@@ -275,11 +355,11 @@ struct CalendarScreen: View {
         }
         return VStack(spacing:12) {
             heading(title == tr(13) && languageCode == "ar" ? "أعلى التجار حسب الإنفاق" : title)
-            ForEach(Array(keys.prefix(categoriesOnly ? 8 : 5)),id:\.self) { key in
+            ForEach(Array(keys.prefix(5)),id:\.self) { key in
                 if let rows = groups[key],let first = rows.first {
                     HStack {
                         Badge(entry:first,size:30)
-                        statLine(categoriesOnly ? key : first.merchant,rows)
+                        statLine(first.merchant,rows)
                     }
                 }
             }
@@ -444,17 +524,26 @@ struct CalendarScreen: View {
         }
         return items
     }
+    private func relativeDay(_ date:Date) -> String {
+        if languageCode == "ar" { return Month.calendar.isDateInToday(date) ? "اليوم" : "أمس" }
+        let formatter = DateFormatter()
+        formatter.locale = appLocale
+        formatter.doesRelativeDateFormatting = true
+        formatter.dateStyle = .medium
+        return formatter.string(from:date)
+    }
     private func dayHeader(_ items: [Expense]) -> some View {
         let total = rates.total(items,currency)
-        let prefix = items.contains { $0.currency != currency } ? "≈ " : ""
+
         let date = Month.calendar.date(byAdding:.day,value:(selected ?? 1)-1,to:month.start) ?? month.start
-        let label = date.formatted(.dateTime.weekday(.wide).day().month(.wide).locale(appLocale))
+        let relative = Month.calendar.isDateInToday(date) || Month.calendar.isDateInYesterday(date)
+        let label = relative ? relativeDay(date) : date.formatted(.dateTime.weekday(.wide).day().month(.wide).locale(appLocale))
         return VStack(spacing:5) {
             Text(languageCode == "ar" ? "مصروفات " + label : label)
                 .font(.system(size:16,weight:.semibold)).foregroundStyle(Color(white:0.31))
                 .lineLimit(1).minimumScaleFactor(0.65).frame(height:24)
             HStack(alignment:.firstTextBaseline,spacing:5) {
-                Text(total.map { prefix + money($0,currency) } ?? tr(38))
+                Text(total.map { money($0,currency) } ?? tr(38))
                     .font(.system(size:29,weight:.semibold,design:.rounded)).monospacedDigit()
                     .contentTransition(.numericText(value:total ?? 0))
                 if total != nil { Text(symbol(currency)).font(.callout.weight(.medium)) }
@@ -675,13 +764,9 @@ private struct SpendFigure: View {
     var body: some View {
         let value = rates.total(rows,code)
         let string = value.map { money($0,code) } ?? "—"
-        let split = string.range(of:appLocale.decimalSeparator ?? ".",options:.backwards)?.lowerBound ?? string.endIndex
-        let estimate = rows.contains { $0.currency != code }
-        HStack(alignment:.firstTextBaseline,spacing:2) {
-            if estimate && value != nil { Text("≈").font(.headline) }
-            Text(symbol(code)).font(.system(size:size*0.43,weight:.semibold)).baselineOffset(size*0.26)
-            Text(String(string[..<split])).font(.system(size:size,weight:.semibold))
-            Text(String(string[split...])).font(.system(size:size*0.51,weight:.semibold)).foregroundStyle(.secondary)
+        HStack(alignment:.firstTextBaseline,spacing:5) {
+            Text(string).font(.system(size:size,weight:.semibold,design:.rounded))
+            if value != nil { Text(symbol(code)).font(.system(size:size*0.43,weight:.medium)) }
         }.environment(\.layoutDirection,.leftToRight).monospacedDigit().lineLimit(1).minimumScaleFactor(0.35)
             .contentTransition(.numericText(value:value ?? 0)).animation(reduce ? nil : .easeOut(duration:0.2),value:value)
             .accessibilityElement(children:.ignore).accessibilityLabel(value == nil ? tr(38) : string+" "+code)
