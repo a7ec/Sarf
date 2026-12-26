@@ -58,7 +58,7 @@ struct CalendarScreen: View {
     }
     private var list: [Expense] { rows(month,currency) }
     
-    var body: some View {
+    private var pages: some View {
         NavigationStack {
             GeometryReader { geo in
                 let width = min(geo.size.width - 36,420)
@@ -68,7 +68,7 @@ struct CalendarScreen: View {
                     if compact {
                         ScrollView {
                             summary(width)
-                            book(width)
+                            book(width,compact:true)
                             transactions(width).frame(height:max(340,geo.size.height*0.65))
                         }
                     } else {
@@ -88,6 +88,9 @@ struct CalendarScreen: View {
             }.background(paper.ignoresSafeArea()).toolbar(.hidden,for:.navigationBar)
         }
         .background(paper.ignoresSafeArea()).foregroundStyle(ink)
+    }
+    private var presented: some View {
+        pages
         .sheet(item:$period,onDismiss:{
             if let row = pendingDetail { pendingDetail = nil; detail = row }
         }) { value in breakdown(value) }
@@ -115,17 +118,27 @@ struct CalendarScreen: View {
         }
         .sheet(isPresented:$guide) { Preferences(currency:$currency) }
         .environment(\.merchantColors,colors)
+    }
+    private var widgetKey:String {
+        "\(currency)-\(displayLanguage)-\(rates.time_last_update_unix)-\(firstWeekday)"
+    }
+    private var needsRates:Bool { data.contains { $0.currency != currency } }
+    private func refreshRates() async {
+        if needsRates { rates = await Rates.updated() }
+    }
+    var body: some View {
+        presented
         .onChange(of:colors) { _,value in UserDefaults.standard.set(value,forKey:"merchantTints") }
         .onChange(of:month) { _,_ in highlightDay = nil; highlightWeek = nil; focusCategory = nil }
         .onChange(of:firstWeekday) { _,n in
             month = Month(month.start,firstWeekday:n)
             highlightWeek = nil
         }
-        .task(id:currency+displayLanguage+String(rates.time_last_update_unix)+"-"+String(firstWeekday)) { await Ledger.shared.refreshWidgets() }
-        .task(id:data.contains { $0.currency != currency }) { if data.contains(where:{ $0.currency != currency }) { rates = await Rates.updated() } }
+        .task(id:widgetKey) { await Ledger.shared.refreshWidgets() }
+        .task(id:needsRates) { await refreshRates() }
         .task { await reload() }
         .onReceive(NotificationCenter.default.publisher(for:.sarfChanged)) { _ in Task { await reload() } }
-        .onChange(of:phase) { _,state in if state == .active { Task { await reload(); if data.contains(where:{ $0.currency != currency }) { rates = await Rates.updated() } } } }
+        .onChange(of:phase) { _,state in if state == .active { Task { await reload(); await refreshRates() } } }
         .alert(tr(39),isPresented:Binding(get:{!error.isEmpty},set:{_ in error=""})) {
             Button(tr(40)) { Task { await reload() } }
         } message: { Text(error) }
@@ -518,13 +531,13 @@ struct CalendarScreen: View {
             if pending != 0 { turn(pending) }
         }
     }
-    private func pageDrag(_ width: CGFloat) -> some Gesture {
+    private func pageDrag(_ width: CGFloat,horizontal:Bool) -> some Gesture {
         DragGesture(minimumDistance:12,coordinateSpace:.local)
             .updating($touching) { _,state,_ in state = true }
             .onChanged { v in
                 guard !reduce else { return }
-                let x = side ? v.translation.width : v.translation.height
-                let cross = side ? v.translation.height : v.translation.width
+                let x = horizontal ? v.translation.width : v.translation.height
+                let cross = horizontal ? v.translation.height : v.translation.width
                 if !tracking {
                     guard old == nil, abs(x) > max(10,abs(cross)*1.2) else { return }
                     let target = month.next(x < 0 ? 1 : -1)
@@ -535,10 +548,10 @@ struct CalendarScreen: View {
                 progress = min(1,max(0,(forward ? -x : x)/max(1,width)))
             }
             .onEnded { v in
-                let x = side ? v.translation.width : v.translation.height
-                let cross = side ? v.translation.height : v.translation.width
+                let x = horizontal ? v.translation.width : v.translation.height
+                let cross = horizontal ? v.translation.height : v.translation.width
                 if tracking {
-                    let predicted = side ? v.predictedEndTranslation.width : v.predictedEndTranslation.height
+                    let predicted = horizontal ? v.predictedEndTranslation.width : v.predictedEndTranslation.height
                     let projection: CGFloat = forward ? -predicted : predicted
                     let commit = progress > 0.06 && projection > width*0.15 && (progress >= 0.48 || projection > width*0.5)
                     finishTurn(commit)
@@ -554,7 +567,7 @@ struct CalendarScreen: View {
             withAnimation(reduce ? nil : .easeInOut(duration:0.18)) { selected = day }
         }
     }
-    func book(_ w: CGFloat) -> some View {
+    func book(_ w: CGFloat,compact:Bool = false) -> some View {
         let height = MonthSheet.height(w)
         return ZStack(alignment:.top) {
             if !side { ForEach([6,3],id:\.self) { y in
@@ -585,7 +598,7 @@ struct CalendarScreen: View {
         .background(RoundedRectangle(cornerRadius:21).fill(.white)
             .shadow(color:.black.opacity(0.095),radius:16,y:11)
             .shadow(color:.black.opacity(0.055),radius:3,y:2))
-        .simultaneousGesture(pageDrag(w))
+        .simultaneousGesture(pageDrag(w,horizontal:side || compact))
         .onChange(of:touching) { _,active in
             if !active && tracking { finishTurn(false) }
         }
