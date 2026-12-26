@@ -478,8 +478,15 @@ struct CalendarScreen: View {
     }
     func summary(_ width: CGFloat) -> some View {
         VStack(spacing:1) {
-            SpendFigure(rows:list,rates:rates,code:currency,size:width*0.14)
-                .frame(height:width*0.17)
+            Button { overview = true } label: {
+                SpendFigure(rows:list,rates:rates,code:currency,size:width*0.14)
+                    .frame(maxWidth:.infinity)
+                    .frame(height:max(44,width*0.17))
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(old != nil)
+            .accessibilityHint(Text(statLabel(0)+" · "+month.localizedName+" "+String(month.year)))
             Text(languageCode == "ar" ? "إجمالي مصروفات " + month.localizedName : tr(6) + " · " + month.localizedName)
                 .font(.subheadline).foregroundStyle(.secondary)
         }.frame(maxWidth:.infinity).padding(.top,6).padding(.bottom,side ? 20 : 29)
