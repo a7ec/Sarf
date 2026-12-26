@@ -232,3 +232,22 @@ struct Rates: Codable, Sendable {
         return sum
     }
 }
+
+struct PurchaseWeek {
+    let first, last, count: Int
+    let total: Double?
+    var average: Double? { count == 0 ? nil : total.map { $0 / Double(count) } }
+
+    // Match the visible Monday–Sunday rows, clipping partial weeks to this month.
+    static func report(_ month: Month, items: [Expense], rates: Rates, code: String) -> [PurchaseWeek] {
+        let groups = Dictionary(grouping: items.filter { $0.date.hasPrefix(month.prefix) }) {
+            (month.offset + (Int($0.date.suffix(2)) ?? 1) - 1) / 7
+        }
+        return (0..<month.weeks).map { index in
+            let start = 1 + index*7 - month.offset
+            let rows = groups[index] ?? []
+            return PurchaseWeek(first:max(1,start),last:min(month.count,start+6),
+                                count:rows.count,total:rates.total(rows,code))
+        }
+    }
+}

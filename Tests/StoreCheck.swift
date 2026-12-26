@@ -65,6 +65,17 @@ struct StoreCheck {
         let colors = Expense.palette([another,payment,payment])
         precondition(colors.count == 2 && colors[another.colorKey] != colors[payment.colorKey])
         precondition(abs(colors[another.colorKey]! - colors[payment.colorKey]!) > 0.3)
+        var first = payment, sunday = omr, monday = payment, outside = payment
+        first.date = feb.key(1)
+        sunday.date = feb.key(6)
+        monday.date = feb.key(7)
+        outside.date = feb.next(-1).key(31)
+        let weeks = PurchaseWeek.report(feb,items:[first,sunday,monday,outside],rates:fx,code:"AED")
+        precondition(weeks.count == 5 && weeks[0].first == 1 && weeks[0].last == 6)
+        precondition(weeks[0].count == 2 && abs((weeks[0].average ?? 0) - 40.4) < 0.00001)
+        precondition(weeks[1].first == 7 && weeks[1].count == 1)
+        precondition(weeks[4].last == 29 && weeks[4].average == nil)
+        precondition(PurchaseWeek.report(feb,items:[first],rates:fx,code:"JPY")[0].average == nil)
         print("Store checks passed")
     }
 }
