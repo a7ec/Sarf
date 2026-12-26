@@ -123,7 +123,7 @@ struct Tile: View {
             .containerBackground(for:.widget) { Color(uiColor:.systemBackground) }
     }
 }
-struct SpendingWidget:Widget {
+struct SpendingWidget {
     let span:Span
     var body: some WidgetConfiguration {
         StaticConfiguration(kind:"Sarf."+span.rawValue,provider:Provider(span:span)) { entry in Tile(entry:entry) }
@@ -132,10 +132,19 @@ struct SpendingWidget:Widget {
             .supportedFamilies([.systemSmall,.systemMedium,.systemLarge,.systemExtraLarge,.accessoryInline,.accessoryCircular,.accessoryRectangular])
     }
 }
+struct TodayWidget: Widget {
+    var body: some WidgetConfiguration { SpendingWidget(span: .day).body }
+}
+struct WeekWidget: Widget {
+    var body: some WidgetConfiguration { SpendingWidget(span: .week).body }
+}
+struct MonthWidget: Widget {
+    var body: some WidgetConfiguration { SpendingWidget(span: .month).body }
+}
 @main struct SarfWidgets: WidgetBundle {
     var body: some Widget {
-        SpendingWidget(span:.day)
-        SpendingWidget(span:.week)
-        SpendingWidget(span:.month)
+        TodayWidget()
+        WeekWidget()
+        MonthWidget()
     }
 }

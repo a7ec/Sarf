@@ -28,3 +28,4 @@ test "$(plutil -extract CFBundleIdentifier raw "$widget/Info.plist")" = dev.a7me
 test "$(plutil -extract CFBundleVersion raw "$widget/Info.plist")" = "$build"
 test "$(plutil -extract NSExtension.NSExtensionPointIdentifier raw "$widget/Info.plist")" = com.apple.widgetkit-extension
 lipo "$widget/SarfWidgets" -verify_arch arm64
+echo "Verified SarfWidgets bundle, version, extension point and arm64"
