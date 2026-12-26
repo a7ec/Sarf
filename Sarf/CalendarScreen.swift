@@ -19,8 +19,12 @@ struct CalendarScreen: View {
     @State private var old: Month?
     @State private var forward = true
     @State private var progress: CGFloat = 0
+    @State private var previousDay = 1
     @State private var oldCurrency = ""
     @State private var queued = 0
+    @State private var preview: Month?
+    @GestureState private var touching = false
+    @State private var tracking = false
     @State private var current = Date()
     private func rows(_ m: Month,_ code: String) -> [Expense] {
         data.filter{$0.date.hasPrefix(m.prefix)}.sorted{$0.date+$0.time > $1.date+$1.time}
@@ -36,15 +40,7 @@ struct CalendarScreen: View {
                 VStack(spacing:0) {
                     summary(width)
                     book(width)
-                    if month != Month(current) || selected != Month.calendar.component(.day,from:current) {
-                    Button(languageCode == "ar" ? "العودة لليوم" : paperText(3)) {
-                        let now = Month(current)
-                        selected = Month.calendar.component(.day,from:current)
-                        if month != now { turn((now.year-month.year)*12+now.number-month.number, keepSelection:true) }
-                    }.font(.subheadline.weight(.medium)).padding(.horizontal,22).frame(height:42)
-                        .background(Color(white:side ? 1 : 0.956),in:RoundedRectangle(cornerRadius:13))
-                        .disabled(old != nil).padding(.top,18)
-                    }
+                    returnControl
                     transactions(width).padding(.top,8)
                 }.frame(width:width).frame(maxWidth:.infinity)
                 }
@@ -102,43 +98,94 @@ struct CalendarScreen: View {
         let total = rates.total(list,currency)
         let estimate = list.contains { $0.currency != currency }
         let caption = languageCode == "ar" ? "مجموع صرفيات " + month.localizedName : tr(6) + " · " + month.localizedName
-        let suffix: String = total == nil ? " · " + tr(38) : (estimate ? " · ≈" : "")
-        return VStack(alignment:side ? (direction(languageCode) == .rightToLeft ? .trailing : .leading) : .center,spacing:4) {
+        let suffix = total == nil ? " · " + tr(38) : ""
+        return VStack(alignment:.center,spacing:4) {
             HStack(alignment:.firstTextBaseline,spacing:7) {
-                Text(total.map { money($0,currency) } ?? "—")
-                    .font(.system(size:width*(side ? 0.12 : 0.137),weight:side ? .heavy : .semibold)).monospacedDigit()
+                Text(total.map { (estimate ? "≈ " : "") + money($0,currency) } ?? "—")
+                    .font(.system(size:width*0.137,weight:.semibold)).monospacedDigit()
                     .contentTransition(.numericText(value:total ?? 0))
                 Text(symbol(currency)).font(.title2.weight(.semibold))
-            }.lineLimit(1).minimumScaleFactor(0.35).animation(reduce ? nil : .easeOut(duration:0.21),value:total)
+            }.frame(height:width*0.18).lineLimit(1).minimumScaleFactor(0.35).animation(reduce ? nil : .easeOut(duration:0.21),value:total)
             Text(caption + suffix)
                 .font(.system(size:14)).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.65)
-        }.frame(maxWidth:.infinity,alignment:side ? (direction(languageCode) == .rightToLeft ? .trailing : .leading) : .center).padding(.top,side ? 16 : width*0.055).padding(.bottom,side ? 23 : width*0.14)
+        }.frame(maxWidth:.infinity,alignment:.center).padding(.top,side ? 16 : width*0.055).padding(.bottom,side ? 23 : width*0.14)
     }
     func turn(_ n: Int, keepSelection: Bool = false) {
         if old != nil { queued = n; return }
         let target = month.next(n)
         guard (1900...9999).contains(target.year) else { return }
-        if !keepSelection { selected = Month(target.start) == Month(current) ? Month.calendar.component(.day,from:current) : 1 }
-        if reduce { month = target; return }
-        forward = n>0
-        oldCurrency = currency
-        old = month
-        month = target
-
-        progress = 0
+        if reduce {
+            month = target
+            if !keepSelection { selected = defaultDay(target) }
+            return
+        }
+        beginTurn(target,forward:n > 0)
         Task { @MainActor in
-            try? await Task.sleep(for: .milliseconds(17))
-            withAnimation(.linear(duration:side ? 0.55 : 0.48),completionCriteria:.removed) { progress = 1 } completion: {
-                old = nil
-                progress = 0
-                let pending = queued
-                queued = 0
-                if pending != 0 { turn(pending) }
-            }
+            try? await Task.sleep(for:.milliseconds(17))
+            finishTurn(true,keepSelection:keepSelection)
         }
     }
+    private func defaultDay(_ target: Month) -> Int {
+        target == Month(current) ? Month.calendar.component(.day,from:current) : 1
+    }
+    private func beginTurn(_ target: Month,forward direction: Bool) {
+        previousDay = selected ?? 1
+        old = month
+        oldCurrency = currency
+        forward = direction
+        preview = target
+        progress = 0
+    }
+    private func finishTurn(_ commit: Bool,keepSelection: Bool = false) {
+        guard let target = preview else { return }
+        tracking = false
+        if commit {
+            month = target
+            if !keepSelection { selected = defaultDay(target) }
+        }
+        let remaining = Double(commit ? 1-progress : progress)
+        let duration = max(0.16,remaining * (side ? 0.72 : 0.64))
+        let curve: Animation = progress == 0 ? .easeInOut(duration:duration) : .easeOut(duration:duration)
+        withAnimation(curve,completionCriteria:.removed) {
+            progress = commit ? 1 : 0
+        } completion: {
+            old = nil
+            preview = nil
+            progress = 0
+            let pending = queued
+            queued = 0
+            if pending != 0 { turn(pending) }
+        }
+    }
+    private func pageDrag(_ width: CGFloat) -> some Gesture {
+        DragGesture(minimumDistance:12,coordinateSpace:.local)
+            .updating($touching) { _,state,_ in state = true }
+            .onChanged { v in
+                guard !reduce else { return }
+                let x = v.translation.width
+                if !tracking {
+                    guard old == nil, abs(x) > max(10,abs(v.translation.height)*1.5) else { return }
+                    let target = month.next(x < 0 ? 1 : -1)
+                    guard (1900...9999).contains(target.year) else { return }
+                    beginTurn(target,forward:x < 0)
+                    tracking = true
+                }
+                progress = min(1,max(0,(forward ? -x : x)/max(1,width)))
+            }
+            .onEnded { v in
+                let x = v.translation.width
+                if tracking {
+                    let projection: CGFloat = forward ? -v.predictedEndTranslation.width : v.predictedEndTranslation.width
+                    let commit = progress > 0.06 && projection > width*0.15 && (progress >= 0.48 || projection > width*0.5)
+                    finishTurn(commit)
+                } else if reduce && abs(x) > max(45,abs(v.translation.height)*1.5) {
+                    turn(x < 0 ? 1 : -1)
+                }
+            }
+    }
     func page(_ m: Month,_ w: CGFloat,_ code: String) -> some View {
-        MonthSheet(side:side,month:m,width:w,today:month.key(min(selected ?? 1,month.count)),entries:Dictionary(grouping:rows(m,code),by: \.date),turn:{ turn($0) }) { day in
+        let day = m == old ? previousDay : (m == month ? (selected ?? 1) : defaultDay(m))
+        return MonthSheet(side:side,month:m,width:w,today:m.key(min(day,m.count)),entries:Dictionary(grouping:rows(m,code),by: \.date),turn:{ turn($0) }) { day in
             guard old == nil else { return }
             withAnimation(reduce ? nil : .easeInOut(duration:0.18)) { selected = day }
         }
@@ -152,9 +199,9 @@ struct CalendarScreen: View {
                     .padding(.horizontal,CGFloat(y)/2).offset(y:CGFloat(y))
             }
             }
-            if let old {
-                let top = forward ? old : month
-                page(forward ? month : old,w,forward ? currency : oldCurrency)
+            if let old,let preview {
+                let top = forward ? old : preview
+                page(forward ? preview : old,w,forward ? currency : oldCurrency)
                 page(top,w,forward ? oldCurrency : currency)
                     .modifier(PageMotion(side:side,t:forward ? progress : 1-progress,width:w,height:height))
                     .zIndex(2)
@@ -172,11 +219,12 @@ struct CalendarScreen: View {
             }.padding(.horizontal,w*0.08).offset(y:-9).allowsHitTesting(false).zIndex(1) }
         }.frame(width:w,height:height,alignment:.top)
         .background(RoundedRectangle(cornerRadius:21).fill(.white)
-            .shadow(color:.black.opacity(0.085),radius:12,y:9)
-            .shadow(color:.black.opacity(0.04),radius:2,y:2))
-        .simultaneousGesture(DragGesture(minimumDistance:25).onEnded { v in
-            if abs(v.translation.width)>max(45,abs(v.translation.height)*1.5) { turn(v.translation.width<0 ? 1 : -1) }
-        })
+            .shadow(color:.black.opacity(0.095),radius:16,y:11)
+            .shadow(color:.black.opacity(0.055),radius:3,y:2))
+        .simultaneousGesture(pageDrag(w))
+        .onChange(of:touching) { _,active in
+            if !active && tracking { finishTurn(false) }
+        }
     }
     private var filtered: [Expense] {
         let key = month.key(min(selected ?? 1,month.count))
@@ -191,16 +239,42 @@ struct CalendarScreen: View {
         let total = rates.total(items,currency)
         let prefix = items.contains { $0.currency != currency } ? "≈ " : ""
         let date = Month.calendar.date(byAdding:.day,value:(selected ?? 1)-1,to:month.start) ?? month.start
-        return HStack {
-            VStack(alignment:.leading,spacing:4) {
-                Text(date.formatted(.dateTime.weekday(.wide).day().month(.wide).locale(appLocale)))
-                    .font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
-                Text(total.map { prefix + money($0,currency) + " " + symbol(currency) } ?? tr(38))
-                    .font(.system(size:24,weight:.bold)).monospacedDigit()
+        let label = date.formatted(.dateTime.weekday(.wide).day().month(.wide).locale(appLocale))
+        return VStack(spacing:5) {
+            Text(languageCode == "ar" ? "مصروفات " + label : label)
+                .font(.system(size:16,weight:.semibold)).foregroundStyle(Color(white:0.31))
+                .lineLimit(1).minimumScaleFactor(0.65).frame(height:24)
+            HStack(alignment:.firstTextBaseline,spacing:5) {
+                Text(total.map { prefix + money($0,currency) } ?? tr(38))
+                    .font(.system(size:29,weight:.semibold,design:.rounded)).monospacedDigit()
                     .contentTransition(.numericText(value:total ?? 0))
-                    .lineLimit(1).minimumScaleFactor(0.5)
-            }
-            Spacer(minLength:4)
+                if total != nil { Text(symbol(currency)).font(.callout.weight(.medium)) }
+            }.lineLimit(1).minimumScaleFactor(0.45).frame(height:38)
+        }.frame(maxWidth:.infinity).accessibilityElement(children:.combine)
+    }
+    private var returnControl: some View {
+        let now = Month(current)
+        let day = Month.calendar.component(.day,from:current)
+        let visible = month != now || selected != day
+        return Button(languageCode == "ar" ? "العودة لليوم" : paperText(3)) {
+            selected = day
+            if month != now { turn((now.year-month.year)*12+now.number-month.number, keepSelection:true) }
+        }.font(.subheadline.weight(.medium)).padding(.horizontal,20).frame(height:42)
+            .background(Color(white:side ? 1 : 0.956),in:RoundedRectangle(cornerRadius:14))
+            .shadow(color:.black.opacity(0.045),radius:5,y:2)
+            .opacity(visible ? 1 : 0).disabled(!visible || old != nil)
+            .accessibilityHidden(!visible).padding(.top,18)
+    }
+    func transactions(_ width: CGFloat) -> some View {
+        let items = filtered
+        return VStack(spacing:9) {
+            dayHeader(items)
+            Button { add() } label: {
+                Text(tr(20)).font(.subheadline.weight(.semibold))
+                    .frame(maxWidth:.infinity).frame(height:48)
+                    .background(Color(white:side ? 1 : 0.96),in:RoundedRectangle(cornerRadius:16))
+                    .shadow(color:.black.opacity(0.045),radius:6,y:3)
+            }.disabled(old != nil)
             if items.count > 1 {
                 Menu {
                     Picker(tr(8),selection:$sort) {
@@ -212,20 +286,7 @@ struct CalendarScreen: View {
                         Image(systemName:"chevron.down").font(.caption2)
                     }.font(.caption.weight(.medium)).padding(.horizontal,12).frame(height:34)
                         .background(Color.black.opacity(0.04),in:Capsule())
-                }
-            }
-        }.environment(\.layoutDirection,direction(languageCode))
-    }
-    func transactions(_ width: CGFloat) -> some View {
-        let items = filtered
-        return VStack(spacing:9) {
-            dayHeader(items)
-            if items.isEmpty {
-                Button { add() } label: {
-                    Text(tr(20)).font(.subheadline.weight(.medium))
-                        .frame(maxWidth:.infinity).padding(.vertical,14)
-                        .background(Color(white:side ? 1 : 0.96),in:RoundedRectangle(cornerRadius:14))
-                }
+                }.frame(maxWidth:.infinity,alignment:.trailing)
             }
             LazyVGrid(columns:Array(repeating:GridItem(.flexible(),spacing:8),count:grid ? 3 : 1),spacing:10) {
                 ForEach(items) { item in
@@ -299,7 +360,7 @@ struct MonthSheet: View {
             } else {
                 ForEach(stacked,id:\.self) { j in
                     let angle: Double = Double((day*11+j*16)%30-15)
-                    Badge(entry:group[j],size:width*0.079).rotationEffect(Angle.degrees(angle)).offset(x:CGFloat(j)*4)
+                    Badge(entry:group[j],size:width*0.079).shadow(color:.black.opacity(0.12),radius:2,y:2).rotationEffect(Angle.degrees(angle)).offset(x:CGFloat(j)*4)
                 }
                 Text(String(day)).font(.system(size:10,weight:.semibold)).padding(2).background(active ? Color.black : Color.white,in:Capsule()).foregroundStyle(active ? Color.white : Color.black).offset(x:11,y:12)
             }
@@ -366,13 +427,13 @@ private struct PageMotion: AnimatableModifier {
     @ViewBuilder func body(content: Content) -> some View {
         if side {
             let p = min(1,max(0,t))
-            let edge = width * (1 - p*p*(3-2*p))
-            let fold = max(0,width * 0.23 * sin(CGFloat.pi*p))
-            let shade = LinearGradient(colors:[Color(white:0.73),Color(white:0.97),.white,Color(white:0.91),Color(white:0.76)],startPoint:.leading,endPoint:.trailing)
+            let edge = width * (1 - p)
+            let fold = max(0,width * 0.28 * sin(CGFloat.pi*p))
+            let shade = LinearGradient(colors:[Color(white:0.84),Color(white:0.98),.white,Color(white:0.95),Color(white:0.81)],startPoint:.leading,endPoint:.trailing)
             content.mask(alignment:.leading) { Rectangle().frame(width:edge) }
                 .overlay(alignment:.leading) {
                     Rectangle().fill(shade).frame(width:fold,height:height+24)
-                        .shadow(color:.black.opacity(0.22),radius:10,x:6,y:1)
+                        .shadow(color:.black.opacity(0.22),radius:12,x:7,y:2)
                         .rotationEffect(.degrees(4 * Double(sin(CGFloat.pi*p))))
                         .offset(x:edge-fold*0.70)
                         .opacity(Double(min(1,fold/14)))
