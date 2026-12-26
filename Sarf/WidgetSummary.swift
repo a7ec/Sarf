@@ -4,6 +4,7 @@ import WidgetKit
 struct WidgetSummary: Codable {
     static let group = "group.dev.a7med.sarf"
     let currency, language: String
+    let firstWeekday:Int?
     let precision:Int
     let totals:[String:Double]
     let missing:Set<String>
@@ -27,7 +28,7 @@ struct WidgetSummary: Codable {
         let end = Month(now).next(2).key(1)
         let groups = Dictionary(grouping:rows.filter { $0.date >= first && $0.date < end },by:\.date)
         let totals = groups.compactMapValues { rates.total($0,code) }
-        let snapshot = Self(currency:code,language:languageCode,
+        let snapshot = Self(currency:code,language:languageCode,firstWeekday:Month.firstWeekday,
                             precision:String(Expense.scales[code] ?? 100).count-1,
                             totals:totals,missing:Set(groups.keys).subtracting(totals.keys),
                             counts:groups.mapValues { $0.count })

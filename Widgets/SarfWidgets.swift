@@ -53,7 +53,7 @@ struct Provider: TimelineProvider {
         f.locale = Locale(identifier:"en_US_POSIX")
         f.calendar = c
         f.dateFormat = "yyyy-MM-dd"
-        let n = span == .month ? c.component(.day,from:date) : span == .week ? (c.component(.weekday,from:date)+5)%7+1 : 7
+        let n = span == .month ? c.component(.day,from:date) : span == .week ? (c.component(.weekday,from:date)+7-(snapshot?.firstWeekday ?? 2))%7+1 : 7
         let dates = (1...n).map { f.string(from:c.date(byAdding:.day,value:$0-n,to:date)!) }
         let keys = span == .day ? Array(dates.suffix(1)) : dates
         let unavailable = snapshot == nil || keys.contains { snapshot?.missing.contains($0) == true }

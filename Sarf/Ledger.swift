@@ -186,13 +186,17 @@ struct Month: Equatable {
     static let names = ["يناير","فبراير","مارس","ابريل","مايو","يونيو","يوليو","اغسطس","سبتمبر","اكتوبر","نوفمبر","ديسمبر"]
     let start: Date
     let year, number, offset, count: Int
-    init(_ date: Date) {
+    static var firstWeekday: Int {
+        let n = UserDefaults.standard.integer(forKey:"firstWeekday")
+        return (1...7).contains(n) ? n : 2
+    }
+    init(_ date: Date, firstWeekday:Int = Month.firstWeekday) {
         let c = Self.calendar
         let first = c.dateInterval(of:.month,for:date)!.start
         start = first
         year = c.component(.year,from:first)
         number = c.component(.month,from:first)
-        offset = (c.component(.weekday,from:first)+5)%7
+        offset = (c.component(.weekday,from:first)+7-firstWeekday)%7
         count = c.range(of:.day,in:.month,for:first)!.count
     }
     var name: String { Self.names[number-1] }
@@ -246,7 +250,7 @@ struct PurchaseWeek {
     let total: Double?
     var average: Double? { count == 0 ? nil : total.map { $0 / Double(count) } }
 
-    // Match the visible Monday–Sunday rows, clipping partial weeks to this month.
+    // Match the visible calendar rows, clipping partial weeks to this month.
     static func report(_ month: Month, items: [Expense], rates: Rates, code: String) -> [PurchaseWeek] {
         let groups = Dictionary(grouping: items.filter { $0.date.hasPrefix(month.prefix) }) {
             (month.offset + (Int($0.date.suffix(2)) ?? 1) - 1) / 7

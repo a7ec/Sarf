@@ -3,11 +3,17 @@ import SwiftUI
 @main
 struct SarfApp: App {
     @AppStorage("language") var language = "ar"
+    @AppStorage("firstWeekday") var firstWeekday = 2
+    private var displayCalendar: Calendar {
+        var c = Month.calendar
+        c.firstWeekday = firstWeekday
+        return c
+    }
     var body: some Scene {
         WindowGroup {
             CalendarScreen().environment(\.locale,Locale(identifier:language))
                 .environment(\.layoutDirection, .leftToRight)
-                .environment(\.calendar, Calendar(identifier: .gregorian))
+                .environment(\.calendar, displayCalendar)
                 .preferredColorScheme(.light)
         }
     }
@@ -208,7 +214,8 @@ var weekdayNames: [String] {
     var c = Calendar(identifier:.gregorian)
     c.locale = appLocale
     let names = c.shortWeekdaySymbols
-    return Array(names.dropFirst()) + [names[0]]
+    let shift = Month.firstWeekday - 1
+    return Array(names.dropFirst(shift)) + Array(names.prefix(shift))
 }
 
 struct CurrencyList: View {
@@ -236,7 +243,17 @@ struct CurrencyList: View {
 
 struct Preferences: View {
     @Binding var currency: String
-    @AppStorage("sideBinding") var side = true
+    @AppStorage("sideBinding") var side = false
+    @AppStorage("firstWeekday") var firstWeekday = 2
+    private var weekLabel:String {
+        let labels = "بداية الأسبوع|Week starts on|每周开始日|सप्ताह की शुरुआत|Inicio de semana|Début de semaine|সপ্তাহের শুরু|Início da semana|Начало недели|ہفتے کا آغاز|Awal minggu|Wochenbeginn|週の開始日|Haftanın ilk günü|한 주의 시작|Inizio settimana|Ngày đầu tuần|வாரத் தொடக்கம்|Mwanzo wa wiki"
+        return labels.components(separatedBy:"|")[languageIDs.firstIndex(of:language) ?? 1]
+    }
+    private var weekdays:[String] {
+        var c = Month.calendar
+        c.locale = appLocale
+        return c.weekdaySymbols
+    }
     @AppStorage("grid") var grid = false
     @AppStorage("language") var language = "ar"
     @Environment(\.dismiss) var dismiss
@@ -259,6 +276,9 @@ struct Preferences: View {
                     Picker(paperText(0),selection:$side) {
                         Text(paperText(1)).tag(true)
                         Text(paperText(2)).tag(false)
+                    }
+                    Picker(weekLabel,selection:$firstWeekday) {
+                        ForEach(1...7,id:\.self) { i in Text(weekdays[i-1]).tag(i) }
                     }
                     Toggle(paperText(4),isOn:$grid)
                 }

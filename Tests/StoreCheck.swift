@@ -83,6 +83,16 @@ struct StoreCheck {
         sunday.date = feb.key(6)
         monday.date = feb.key(7)
         outside.date = feb.next(-1).key(31)
+        for day in 1...7 {
+            let m = Month(feb.start,firstWeekday:day)
+            let parts = PurchaseWeek.report(m,items:[first,sunday,monday,outside],rates:fx,code:"AED")
+            precondition(parts.flatMap { Array($0.first...$0.last) } == Array(1...29))
+            precondition(parts.reduce(0) { $0 + $1.count } == 3)
+            for part in parts.dropFirst() {
+                let startDate = Month.calendar.date(byAdding:.day,value:part.first-1,to:m.start)!
+                precondition(Month.calendar.component(.weekday,from:startDate) == day)
+            }
+        }
         let weeks = PurchaseWeek.report(feb,items:[first,sunday,monday,outside],rates:fx,code:"AED")
         precondition(weeks.count == 5 && weeks[0].first == 1 && weeks[0].last == 6)
         precondition(weeks[0].count == 2 && abs((weeks[0].average ?? 0) - 40.4) < 0.00001)
