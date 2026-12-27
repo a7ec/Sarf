@@ -136,6 +136,48 @@ struct StoreCheck {
         precondition(alert("سيتم خصم 12AED من حسابك") == nil)
         precondition(alert("Paid EUR 1.000 at Market") == nil)
         precondition(alert("Paid OMR 1.000 at Market")?.units == 1000)
+        let localizedAlerts: [(String,String,String)] = [
+            ("Kortköp 12 SEK. saldo: SEK 500", "nekades", "SEK"),
+            ("Kortkjøp 12 NOK. saldo: NOK 500", "avvist", "NOK"),
+            ("Kortkøb 12 DKK. saldo: DKK 500", "afvist", "DKK"),
+            ("Korttimaksu 12 €. saldo: EUR 500", "hylätty", "EUR"),
+            ("Platba kartou 12 Kč. zůstatek: CZK 500", "zamítnuta", "CZK"),
+            ("Platba kartou 12 EUR. zostatok: EUR 500", "zamietnutá", "EUR"),
+            ("Kártyás vásárlás 12 Ft. egyenleg: HUF 500", "elutasítva", "HUF"),
+            ("Plată cu cardul 12 RON. sold disponibil: RON 500", "respinsă", "RON"),
+            ("Πληρωμή με κάρτα 12 €. υπόλοιπο: EUR 500", "απορρίφθηκε", "EUR"),
+            ("Оплата карткою 12 ₴. залишок: UAH 500", "відхилено", "UAH"),
+            ("Плащане с карта 12 BGN. наличност: BGN 500", "отказано", "BGN"),
+            ("Plaćanje karticom 12 EUR. stanje: EUR 500", "odbijeno", "EUR"),
+            ("Bayaran berjaya RM 12. baki: MYR 500", "ditolak", "MYR"),
+            ("Malipo yamefanikiwa KSh 12. salio: KES 500", "imekataliwa", "KES"),
+            ("পেমেন্ট সফল ৳১২. ব্যালেন্স: BDT 500", "বাতিল", "BDT"),
+            ("ادائیگی کامیاب 12 PKR. بقایا: PKR 500", "مسترد", "PKR"),
+            ("भुक्तानी सफल १२ NPR. मौज्दात: NPR 500", "अस्वीकृत", "NPR"),
+            ("Betaling suksesvol 12 ZAR. balans: ZAR 500", "geweier", "ZAR"),
+            ("تم الدفع 12 ج.م. الرصيد: EGP 500", "مرفوض", "EGP"),
+            ("تم الدفع 12 د.أ. الرصيد: JOD 500", "مرفوض", "JOD"),
+            ("تم الدفع 12 د.ع. الرصيد: IQD 500", "مرفوض", "IQD"),
+            ("تم الدفع 12 د.م.. الرصيد: MAD 500", "مرفوض", "MAD"),
+            ("تم الدفع 12 د.ت. الرصيد: TND 500", "مرفوض", "TND"),
+            ("Płatność kartą 12 zł. saldo: PLN 500", "odrzucona", "PLN"),
+            ("Paid ₦12. balance: NGN 500", "declined", "NGN"),
+            ("Paid GH₵12. balance: GHS 500", "declined", "GHS"),
+            ("Paid ₸12. balance: KZT 500", "declined", "KZT"),
+            ("Paid ₾12. balance: GEL 500", "declined", "GEL"),
+            ("Paid ₼12. balance: AZN 500", "declined", "AZN"),
+            ("Paid ֏12. balance: AMD 500", "declined", "AMD"),
+            ("Paid NT$12. balance: TWD 500", "declined", "TWD"),
+            ("Paid MX$12. balance: MXN 500", "declined", "MXN"),
+            ("Paid ₡12. balance: CRC 500", "declined", "CRC"),
+            ("Paid ₲12. balance: PYG 500", "declined", "PYG"),
+            ("Paid Rp 12. balance: IDR 500", "declined", "IDR"),
+        ]
+        for (text, rejection, code) in localizedAlerts {
+            let item = alert(text)
+            precondition(item?.currency == code && item?.units == 12 * Expense.scales[code]!, text)
+            precondition(alert(text + " " + rejection) == nil, text)
+        }
         let international: [(String,String,Int64)] = [
             ("Kartenzahlung 13,50 EUR bei Markt. Kontostand 500 EUR", "EUR", 1350),
             ("Paiement effectué 13,50 € chez Café. Solde disponible 300 €", "EUR", 1350),
