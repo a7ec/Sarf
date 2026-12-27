@@ -121,6 +121,27 @@ struct StoreCheck {
         func alert(_ text:String) -> Expense? {
             BankAlert.parse(app:"ADIB Mobile",title:"",body:text)
         }
+        let contexts: [(String,String)] = [
+            ("خَصْمAED12.50 من حساب *000 لدى Rail Store G DE متبقي AED7.25", "Rail Store G DE"),
+            ("المتبقي AED7.25، تم خصم ١٢٫٥٠AED لدى سوق المدينة الساعة 12:45", "سوق المدينة"),
+            ("اسم البائع：مخبز الدار | تم الدفع AED12.50 | المرجع 123456", "مخبز الدار"),
+            ("Paid AED12.50 at Cafe; Merchant: CAFE", "CAFE"),
+            ("Paid AED12.50 at Rail Shop G DE Ref: 123456", "Rail Shop G DE"),
+            ("Card purchase AED12.50 at Bakery at 09:45 on Monday", "Bakery"),
+            ("AED7.25 (available balance); Paid AED12.50 at Corner Shop", "Corner Shop"),
+            ("تم شراء لدى متجر النور بمبلغ 12.50 AED", "متجر النور"),
+            ("Merchant Name: 7-Eleven\nPaid AED12.50", "7-Eleven")
+        ]
+        for (text, merchant) in contexts {
+            let item = alert(text)
+            precondition(item?.merchant == merchant && item?.units == 1250 && item?.currency == "AED", text)
+        }
+        for text in ["Paid AED12.50 at Cafe; Merchant: Bakery", "Paid AED12.50 at ADIB Mobile",
+                     "تم خصم AED12.50 لدى النور لدى المدينة", "تم خصم AED12.50 لدى البنك",
+                     "تم خصم AED12.50 لدى المتجر، قيد المعالجة", "Paid AED12.50 at 09:45",
+                     "Paid AED12.50 at Bakery USD 7", "Card purchase AED7.25 (balance) at Shop"] {
+            precondition(alert(text) == nil, text)
+        }
         let compact = alert("خصمAED18.32 من حساب 000* لدى Rail Shop G DE متبقي AED24.50")
         precondition(compact?.merchant == "Rail Shop G DE" && compact?.units == 1832 && compact?.currency == "AED")
         precondition(alert("خصمAED18.32 من حساب *000 لدى Rail Shop G\nDE متبقي AED24.50")?.merchant == "Rail Shop G DE")
@@ -192,27 +213,27 @@ struct StoreCheck {
         let international: [(String,String,Int64)] = [
             ("Kartenzahlung 13,50 EUR bei Markt. Kontostand 500 EUR", "EUR", 1350),
             ("Paiement effectué 13,50 € chez Café. Solde disponible 300 €", "EUR", 1350),
-            ("Compra realizada US$12.50. Saldo disponible US$200", "USD", 1250),
-            ("Compra aprovada R$ 1.234,56. Saldo R$ 90", "BRL", 123456),
+            ("Compra realizada US$12.50. Saldo disponible US$200; Merchant: Market", "USD", 1250),
+            ("Compra aprovada R$ 1.234,56. Saldo R$ 90; Merchant: Market", "BRL", 123456),
             ("Pagamento effettuato 12,00 EUR presso Bar", "EUR", 1200),
-            ("Betaling geslaagd € 15,99", "EUR", 1599),
-            ("Płatność kartą 20 PLN", "PLN", 2000),
-            ("Ödeme yapıldı 250 ₺", "TRY", 25000),
-            ("Списано 100 ₽. Баланс 300 ₽", "RUB", 10000),
-            ("Pembayaran berhasil IDR 5000", "IDR", 500000),
-            ("Thanh toán thành công 15000 ₫", "VND", 15000),
-            ("支付成功 CNY 20.00 余额 CNY 25", "CNY", 2000),
-            ("カード利用 JPY 1200", "JPY", 1200),
-            ("결제 완료 ₩12,000", "KRW", 12000),
-            ("भुगतान सफल ₹१,२३,४५६.७८", "INR", 12345678),
-            ("ชำระเงินสำเร็จ ฿120", "THB", 12000),
-            ("Paid CHF 1’200.50", "CHF", 120050),
-            ("Paid HK$25", "HKD", 2500),
-            ("Paid CA$25", "CAD", 2500),
-            ("تم خصم 13.84AED من حسابك *000 الرصيد هو 0.00AED", "AED", 1384),
+            ("Betaling geslaagd € 15,99; Merchant: Market", "EUR", 1599),
+            ("Płatność kartą 20 PLN; Merchant: Market", "PLN", 2000),
+            ("Ödeme yapıldı 250 ₺; Merchant: Market", "TRY", 25000),
+            ("Списано 100 ₽. Баланс 300 ₽; Merchant: Market", "RUB", 10000),
+            ("Pembayaran berhasil IDR 5000; Merchant: Market", "IDR", 500000),
+            ("Thanh toán thành công 15000 ₫; Merchant: Market", "VND", 15000),
+            ("支付成功 CNY 20.00 余额 CNY 25; Merchant: Market", "CNY", 2000),
+            ("カード利用 JPY 1200; Merchant: Market", "JPY", 1200),
+            ("결제 완료 ₩12,000; Merchant: Market", "KRW", 12000),
+            ("भुगतान सफल ₹१,२३,४५६.७८; Merchant: Market", "INR", 12345678),
+            ("ชำระเงินสำเร็จ ฿120; Merchant: Market", "THB", 12000),
+            ("Paid CHF 1’200.50; Merchant: Market", "CHF", 120050),
+            ("Paid HK$25; Merchant: Market", "HKD", 2500),
+            ("Paid CA$25; Merchant: Market", "CAD", 2500),
+            ("تم خصم 13.84AED من حسابك *000 الرصيد هو 0.00AED; Merchant: Market", "AED", 1384),
         ]
         for (text, code, units) in international {
-            let row = BankAlert.parse(app:"Example Bank", title:"", body:text + "; Merchant: Market")
+            let row = BankAlert.parse(app:"Example Bank", title:"", body:text)
             precondition(row?.currency == code && row?.units == units, text)
         }
         for text in [
