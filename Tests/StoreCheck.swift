@@ -130,6 +130,7 @@ struct StoreCheck {
             ("Card purchase AED12.50 at Bakery at 09:45 on Monday", "Bakery"),
             ("AED7.25 (available balance); Paid AED12.50 at Corner Shop", "Corner Shop"),
             ("تم شراء لدى متجر النور بمبلغ 12.50 AED", "متجر النور"),
+            ("Paid AED12.50 at 7-Eleven", "7-Eleven"),
             ("Merchant Name: 7-Eleven\nPaid AED12.50", "7-Eleven")
         ]
         for (text, merchant) in contexts {
@@ -139,7 +140,7 @@ struct StoreCheck {
         for text in ["Paid AED12.50 at Cafe; Merchant: Bakery", "Paid AED12.50 at ADIB Mobile",
                      "تم خصم AED12.50 لدى النور لدى المدينة", "تم خصم AED12.50 لدى البنك",
                      "تم خصم AED12.50 لدى المتجر، قيد المعالجة", "Paid AED12.50 at 09:45",
-                     "Paid AED12.50 at Bakery USD 7", "Card purchase AED7.25 (balance) at Shop"] {
+                     "Paid AED12.50 at Bakery USD 7", "Paid AED1 available. AED2 at Bakery", "Card purchase AED7.25 (balance) at Shop"] {
             precondition(alert(text) == nil, text)
         }
         let compact = alert("خصمAED18.32 من حساب 000* لدى Rail Shop G DE متبقي AED24.50")

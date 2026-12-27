@@ -355,7 +355,7 @@ enum BankAlert {
     // spelling from a label when both describe the same merchant.
     private static let shop = #"(?i)(?:^|[\s,،;|])(?:(?:merchant(?: name)?|store|seller|retailer|payee|işyeri|establecimiento|comercio|estabelecimento|comerciante|marchand|geschäft|商户|商家|店舗|가맹점|المتجر|المستفيد|التاجر|البائع|اسم (?:التاجر|المتجر|البائع))\h*[:：=-]\h*|(?:merchant name|اسم (?:التاجر|المتجر|البائع))\h+)([^,،;|:\n]{1,100})(?=[,،;|:\n]|$)"#
     private static let contextualShop = #"(?i)(?:^|[\s,،;|])(?:at|to|bei|chez|presso|عند|لدى|لصالح|من متجر|من محل|from merchant|merchant|işyeri|establecimiento|comercio|estabelecimento|comerciante|marchand|geschäft|商户|商家|店舗|가맹점|المستفيد|التاجر|البائع)(?:\h*[:：=-]\h*|\h+)([^,،;|:\n]{1,100})(?=[,،;|:\n]|$)"#
-    private static let metadata = #"(?i)\h+(?:(?:using|via|with card|on|dated|date|ref(?:erence)?|auth|terminal|time|card ending|available balance|remaining balance|بتاريخ|يوم|الساعة|رقم المرجع|المرجع|عبر|باستخدام|بواسطة|من حسابك?|من بطاقتك?|على بطاقتك?|(?:ال)?رصيد|(?:ال)?متبقي|بمبلغ|for|مبلغ العملية|transaction amount|amount)\b|(?:at|في|am|um|le|el|em|il)\h+\d)"#
+    private static let metadata = #"(?i)\h+(?:(?:using|via|with card|on|dated|date|ref(?:erence)?|auth|terminal|time|card ending|available balance|remaining balance|بتاريخ|يوم|الساعة|رقم المرجع|المرجع|عبر|باستخدام|بواسطة|من حسابك?|من بطاقتك?|على بطاقتك?|(?:ال)?رصيد|(?:ال)?متبقي|بمبلغ|for|مبلغ العملية|transaction amount|amount)\b|(?:at|في|am|um|le|el|em|il)\h+\d{1,2}(?=[:/]))"#
     private static let uncertain = #"(?i)\b(?:pending|preauth|validation|unsuccessful|reversal|scheduled|declined|refunded|returned|transferred|deposit|credit received|would be|will be|was not|not completed)\b|سيتم|قيد (?:الانتظار|المعالجة)|مرفوض|لم تكتمل|لم تنجح|غير مكتمل|لم يخصم|تم رد|عكس العملية|تمت إعادة|ايداع|إيداع|تحويل|استرداد|كود التحقق|نسبة خصم|خصم حتى"#
     private static let balanceOnly = #"(?i)^\h*(?:\((?:available balance|remaining balance|balance|الرصيد(?: المتاح)?|المتبقي)\)|(?:remaining|available)\b(?:[.,;]|$))"#
     private static let privateData = #"(?i)\d(?:[ -]?\d){3}|[*xX•]{2}|https?://|@|\b(?:konto|karte|tarjeta|carte|cartão|conta|cuenta|compte|saldo|acct|balance|available|bal|card|account|ending|debit|credit|visa|mastercard|iban|apple pay|your|purchase|payment|used)\b|a/c|رصيد|المتاح|بطاق|حساب|المنتهي|عملية"#
@@ -446,6 +446,7 @@ enum BankAlert {
             let before = source.substring(to:match.range.location)
             if let label = before.range(of:balance,options:.regularExpression) {
                 let start = NSRange(label,in:before).location
+                if let previous = masks.last, NSMaxRange(previous) > start { return nil }
                 masks.append(NSRange(location:start,length:NSMaxRange(match.range)-start))
                 continue
             }
