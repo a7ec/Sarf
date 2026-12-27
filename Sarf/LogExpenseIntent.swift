@@ -13,10 +13,10 @@ struct WalletExpenseIntent: AppIntent {
     @Parameter(title: "مبلغ المحفظة مع عملته")
     var payment: IntentCurrencyAmount?
 
-    @Parameter(title: "مبلغ العملية كرقم")
+    @Parameter(title: "المبلغ بدون رمز العملة")
     var number: Double?
 
-    @Parameter(title: "رمز عملة العملية")
+    @Parameter(title: "رمز العملة من المعاملة")
     var iso: String?
 
     @Parameter(title: "اسم التاجر")
@@ -32,7 +32,7 @@ struct WalletExpenseIntent: AppIntent {
     var alertBody: String?
 
     static var parameterSummary: some ParameterSummary {
-        Summary("تسجيل مصروف من المحفظة أو إشعار البنك") {
+        Summary("تسجيل مصروف من Apple Pay أو إشعار البنك") {
             \.$number
             \.$iso
             \.$merchant

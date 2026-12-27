@@ -28,7 +28,16 @@ struct CalendarScreen: View {
     @State private var rates = Rates.cached
     @AppStorage("sideBinding") private var side = false
     @AppStorage("firstWeekday") private var firstWeekday = 2
-    @State private var section = 3
+    private enum StatsPage: String { case categories, overview, weeks, merchants }
+    @State private var section: StatsPage = .categories
+
+    private func showStatistics() {
+        section = .categories
+        focusCategory = nil
+        highlightDay = nil
+        highlightWeek = nil
+        overview = true
+    }
     @State private var expanded = false
     @State private var choosingMonth = false
     private var paper: Color { parchment }
@@ -83,7 +92,6 @@ struct CalendarScreen: View {
                         dashboard(width)
                     }.background(paper.ignoresSafeArea())
                     .toolbar(.hidden,for:.navigationBar)
-                    .onAppear { section = 3 }
                 }
             }.background(paper.ignoresSafeArea()).toolbar(.hidden,for:.navigationBar)
         }
@@ -171,7 +179,7 @@ struct CalendarScreen: View {
                 }.accessibilityLabel(overview ? tr(0) : tr(1))
                 Spacer()
                 if !overview {
-                    Button { overview = true } label: { toolIcon("chart.bar") }
+                    Button { showStatistics() } label: { toolIcon("chart.bar") }
                         .accessibilityLabel(statLabel(0))
                 }
             }.disabled(old != nil)
@@ -200,7 +208,7 @@ struct CalendarScreen: View {
         let last = Month(now).key(c.component(.day,from:now))
         return data.filter { $0.date >= first && $0.date <= last }
     }
-    private func statTab(_ index:Int,_ icon:String,_ title:String) -> some View {
+    private func statTab(_ index:StatsPage,_ icon:String,_ title:String) -> some View {
         let active = section == index
         return Button { section = index } label: {
             VStack(spacing:5) {
@@ -227,10 +235,10 @@ struct CalendarScreen: View {
                     }.accessibilityLabel(month.next(1).localizedName)
                 }.environment(\.layoutDirection,.leftToRight)
             HStack(spacing:4) {
-                statTab(3,"square.grid.2x2",languageCode == "ar" ? "الفئات" : tr(18))
-                statTab(0,"calendar",languageCode == "ar" ? "نظرة عامة" : tr(15))
-                statTab(1,"chart.bar",languageCode == "ar" ? "الأسابيع" : periodText(1))
-                statTab(2,"storefront",languageCode == "ar" ? "التجار" : tr(13))
+                statTab(.categories,"square.grid.2x2",languageCode == "ar" ? "الفئات" : tr(18))
+                statTab(.overview,"calendar",languageCode == "ar" ? "نظرة عامة" : tr(15))
+                statTab(.weeks,"chart.bar",languageCode == "ar" ? "الأسابيع" : periodText(1))
+                statTab(.merchants,"storefront",languageCode == "ar" ? "التجار" : tr(13))
             }.padding(4).background(.black.opacity(0.045),in:RoundedRectangle(cornerRadius:20))
             ScrollView {
                 VStack(spacing:14) {
@@ -248,19 +256,21 @@ struct CalendarScreen: View {
                             Text(items.isEmpty ? tr(7) : tr(38)).foregroundStyle(.secondary)
                         }
                     }.statCard()
-                    if let total, total > 0 {
+                    if section == .overview && items.isEmpty {
+                        spendingCalendar(items).statCard()
+                    } else if let total, total > 0 {
                         switch section {
-                        case 1:
+                        case .weeks:
                             weeklyPanel(PurchaseWeek.report(month,items:items,rates:rates,code:currency))
-                        case 2:
+                        case .merchants:
                             ranking(tr(13),Dictionary(grouping:items,by:\.colorKey))
-                        case 3:
+                        case .categories:
                             distribution(items,total:total)
-                        default:
-                            trend(items).statCard()
+                        case .overview:
+                            spendingCalendar(items).statCard()
                         }
                     }
-                    if section == 0 && month == Month(current) {
+                    if section == .overview && month == Month(current) {
                         VStack(spacing:12) {
                             ForEach(SpendPeriod.allCases) { p in
                                 Button { period = p } label: {
@@ -274,7 +284,7 @@ struct CalendarScreen: View {
                         }.statCard()
                     }
                 }.padding(.vertical,8).padding(.bottom,28)
-            }.id(month.prefix+"-"+String(section)).scrollIndicators(.hidden)
+            }.id(month.prefix+"-"+section.rawValue).scrollIndicators(.hidden)
                 .scrollClipDisabled()
                 .clipShape(Rectangle().inset(by:-6))
         }.frame(width:width).frame(maxWidth:.infinity)
@@ -337,7 +347,7 @@ struct CalendarScreen: View {
                 .lineLimit(1).minimumScaleFactor(0.55).layoutPriority(1)
         }
     }
-    private func trend(_ rows:[Expense]) -> some View {
+    private func spendingCalendar(_ rows:[Expense]) -> some View {
         let groups = Dictionary(grouping:rows,by: \.date)
         let days = (1...month.count).map { day in
             DailyPoint(day:day,amount:rates.total(groups[month.key(day)] ?? [],currency) ?? 0)
@@ -541,7 +551,7 @@ struct CalendarScreen: View {
     }
     func summary(_ width: CGFloat) -> some View {
         VStack(spacing:1) {
-            Button { overview = true } label: {
+            Button { showStatistics() } label: {
                 SpendFigure(rows:list,rates:rates,code:currency,size:width*0.14)
                     .frame(maxWidth:.infinity)
                     .frame(height:max(44,width*0.17))
@@ -716,17 +726,22 @@ struct CalendarScreen: View {
         if month == now { selected = defaultDay(now) }
         else { turn((now.year-month.year)*12+now.number-month.number) }
     }
-    func transactions(_ width: CGFloat) -> some View {
-        let items = filtered
-        return VStack(spacing:6) {
-            ZStack {
-                Button { add() } label: {
-                    Label(tr(20),systemImage:"plus").font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.6).frame(maxWidth:width-130)
-                        .padding(.horizontal,14).frame(height:34)
-                        .background(Color.black.opacity(0.05),in:Capsule())
-                        .frame(height:44).contentShape(Rectangle())
-                }.disabled(old != nil)
-            if items.count > 1 {
+    private func expenseActions(_ width: CGFloat, count: Int) -> some View {
+        Button { add() } label: {
+            Label(tr(20),systemImage:"plus")
+                .font(.subheadline.weight(.semibold))
+                .lineLimit(1).minimumScaleFactor(0.6)
+                .padding(.horizontal,16).frame(height:34)
+                .background(Color.black.opacity(0.055),in:Capsule())
+                .frame(maxWidth:max(1,width-104),minHeight:44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(old != nil)
+        .frame(maxWidth:.infinity,alignment:.center)
+        .frame(height:44)
+        .overlay(alignment:.trailing) {
+            if count > 1 {
                 Menu {
                     Picker(tr(8),selection:$sort) {
                         ForEach(0..<3,id:\.self) { Text(tr(9+$0)).tag($0) }
@@ -736,15 +751,22 @@ struct CalendarScreen: View {
                         .frame(width:34,height:34).background(.black.opacity(0.045),in:Circle())
                         .frame(width:44,height:44).contentShape(Rectangle())
                 }.accessibilityLabel(tr(8)).accessibilityValue(tr(9+sort))
-                    .frame(maxWidth:.infinity,alignment:.trailing)
             }
-            }.frame(maxWidth:.infinity).transaction { $0.animation = nil }
+        }
+        .environment(\.layoutDirection,.leftToRight)
+        .transaction { $0.animation = nil; $0.disablesAnimations = true }
+    }
+    func transactions(_ width: CGFloat) -> some View {
+        let items = filtered
+        return VStack(spacing:6) {
+            expenseActions(width,count:items.count)
             ScrollView {
                 entries(items).padding(.vertical,9)
             }.scrollIndicators(.hidden)
             .mask(LinearGradient(stops:[.init(color:.clear,location:0),.init(color:.black,location:0.045),.init(color:.black,location:0.87),.init(color:.clear,location:1)],startPoint:.top,endPoint:.bottom))
             .id(month.key(selected ?? 1))
             .transition(.opacity)
+            .animation(reduce ? nil : .easeOut(duration:0.2),value:month.key(selected ?? 1))
             if items.count > 3 {
                 Button { expanded = true } label: {
                     Text(tr(15)+" · "+String(items.count)).font(.footnote.weight(.medium))
@@ -752,7 +774,6 @@ struct CalendarScreen: View {
                 }
             }
         }.padding(.top,22).padding(.bottom,5)
-        .animation(reduce ? nil : .easeOut(duration:0.2),value:month.key(selected ?? 1))
         .sheet(isPresented:$expanded,onDismiss:{
             if let row = pendingDetail { pendingDetail = nil; detail = row }
         }) {
@@ -951,7 +972,7 @@ private struct SpendFigure: View {
         HStack(alignment:.firstTextBaseline,spacing:5) {
             Text(string).font(.system(size:size,weight:.semibold))
             if value != nil { Text(symbol(code)).font(.system(size:size*0.43,weight:.medium)) }
-        }.environment(\.layoutDirection,.leftToRight).monospacedDigit().lineLimit(1).minimumScaleFactor(0.35)
+        }.foregroundStyle(ink).environment(\.layoutDirection,.leftToRight).monospacedDigit().lineLimit(1).minimumScaleFactor(0.35)
             .contentTransition(.numericText(value:value ?? 0)).animation(reduce ? nil : .easeOut(duration:0.2),value:value)
             .accessibilityElement(children:.ignore).accessibilityLabel(value == nil ? tr(38) : string+" "+code)
     }

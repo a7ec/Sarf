@@ -407,7 +407,10 @@ struct Preferences: View {
                         }
                     }
                     NavigationLink(automationTitle) { Guide() }
-                    NavigationLink(languageCode == "ar" ? "قوالب إشعارات البنك" : "Bank templates") { AlertPreview() }
+                    NavigationLink { AlertPreview() } label: {
+                        Label(languageCode == "ar" ? "قوالب إشعارات البنك" : "Bank templates",
+                              systemImage:"bell.badge")
+                    }
                 }
                 Section {
                     Picker(paperText(0),selection:$side) {
@@ -432,6 +435,15 @@ struct Preferences: View {
                 }
                 Section {
                     Link("Rates By ExchangeRate-API",destination:URL(string:"https://www.exchangerate-api.com")!)
+                } footer: {
+                    let version = Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "—"
+                    let build = Bundle.main.object(forInfoDictionaryKey:"CFBundleVersion") as? String ?? "—"
+                    HStack {
+                        Text(languageCode == "ar" ? "إصدار التطبيق" : "App version")
+                        Spacer()
+                        Text(verbatim:version + " (" + build + ")").monospacedDigit()
+                            .environment(\.layoutDirection,.leftToRight)
+                    }
                 }.font(.footnote).foregroundStyle(.secondary)
             }.scrollContentBackground(.hidden).background(parchment).navigationBarTitleDisplayMode(.inline).navigationTitle(tr(1)).toolbar { Button(tr(21)) { dismiss() } }
                 .sheet(isPresented:$choosing) { CurrencyList(code:$currency) }
