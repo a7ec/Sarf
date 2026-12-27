@@ -28,7 +28,7 @@ struct CalendarScreen: View {
     @State private var rates = Rates.cached
     @AppStorage("sideBinding") private var side = false
     @AppStorage("firstWeekday") private var firstWeekday = 2
-    @State private var section = 0
+    @State private var section = 3
     @State private var expanded = false
     @State private var choosingMonth = false
     private var paper: Color { parchment }
@@ -83,7 +83,7 @@ struct CalendarScreen: View {
                         dashboard(width)
                     }.background(paper.ignoresSafeArea())
                     .toolbar(.hidden,for:.navigationBar)
-                    .onAppear { section = 0 }
+                    .onAppear { section = 3 }
                 }
             }.background(paper.ignoresSafeArea()).toolbar(.hidden,for:.navigationBar)
         }
@@ -200,6 +200,19 @@ struct CalendarScreen: View {
         let last = Month(now).key(c.component(.day,from:now))
         return data.filter { $0.date >= first && $0.date <= last }
     }
+    private func statTab(_ index:Int,_ icon:String,_ title:String) -> some View {
+        let active = section == index
+        return Button { section = index } label: {
+            VStack(spacing:5) {
+                Image(systemName:icon).font(.system(size:16,weight:.medium))
+                Text(title).font(.caption.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.6)
+            }.frame(maxWidth:.infinity,minHeight:52)
+                .foregroundStyle(active ? Color.white : ink)
+                .background(active ? ink : Color.clear,in:RoundedRectangle(cornerRadius:16))
+                .contentShape(Rectangle())
+        }.buttonStyle(.plain).accessibilityAddTraits(active ? .isSelected : [])
+    }
+
     private func dashboard(_ width: CGFloat) -> some View {
         let items = list
         let total = rates.total(items,currency)
@@ -213,12 +226,12 @@ struct CalendarScreen: View {
                         Image(systemName:"chevron.right").frame(width:44,height:44)
                     }.accessibilityLabel(month.next(1).localizedName)
                 }.environment(\.layoutDirection,.leftToRight)
-            Picker(statLabel(0),selection:$section) {
-                Text(languageCode == "ar" ? "نظرة عامة" : tr(15)).tag(0)
-                Text(languageCode == "ar" ? "الأسابيع" : periodText(1)).tag(1)
-                Text(languageCode == "ar" ? "التجار" : tr(13)).tag(2)
-                Text(languageCode == "ar" ? "الفئات" : tr(18)).tag(3)
-            }.pickerStyle(.segmented)
+            HStack(spacing:4) {
+                statTab(3,"square.grid.2x2",languageCode == "ar" ? "الفئات" : tr(18))
+                statTab(0,"calendar",languageCode == "ar" ? "نظرة عامة" : tr(15))
+                statTab(1,"chart.bar",languageCode == "ar" ? "الأسابيع" : periodText(1))
+                statTab(2,"storefront",languageCode == "ar" ? "التجار" : tr(13))
+            }.padding(4).background(.black.opacity(0.045),in:RoundedRectangle(cornerRadius:20))
             ScrollView {
                 VStack(spacing:14) {
                     VStack(spacing:12) {
@@ -344,20 +357,49 @@ struct CalendarScreen: View {
                 Image(systemName:"chevron.forward").font(.caption)
               }.font(.subheadline.bold()).foregroundStyle(jade).frame(minHeight:44).contentShape(Rectangle())
             }
-            Chart(days) { point in
-                BarMark(x:.value(tr(25),point.day),y:.value(tr(22),point.amount))
-                    .cornerRadius(4)
-                    .foregroundStyle(point.day == day ? jade : jade.opacity(0.35))
-                if point.day == day {
-                    RuleMark(x:.value(tr(25),day)).foregroundStyle(jade.opacity(0.25))
-                    PointMark(x:.value(tr(25),day),y:.value(tr(22),point.amount)).foregroundStyle(jade)
+            VStack(spacing:4) {
+                HStack(spacing:4) {
+                    ForEach(0..<7,id:\.self) { i in
+                        Text(weekdayNames[i]).font(.caption2).foregroundStyle(.secondary)
+                            .lineLimit(1).minimumScaleFactor(0.55).frame(maxWidth:.infinity)
+                    }
                 }
-            }.chartXScale(domain:0...(month.count+1)).chartYAxis(.hidden)
-                .chartXAxis { AxisMarks(values:[1,8,15,22,month.count]) { AxisValueLabel() } }
-                .chartXSelection(value:$highlightDay).frame(height:145)
-                .environment(\.layoutDirection,.leftToRight)
+                ForEach(0..<month.weeks,id:\.self) { week in
+                    HStack(spacing:4) {
+                        ForEach(0..<7,id:\.self) { col in
+                            let i = week*7+col-month.offset
+                            if days.indices.contains(i) {
+                                heatCell(days[i],peak:days[peak-1].amount,day:day)
+                            } else { Color.clear.frame(maxWidth:.infinity).frame(height:38) }
+                        }
+                    }
+                }
+            }.environment(\.layoutDirection,.leftToRight)
+            HStack(spacing:5) {
+                Text(languageCode == "ar" ? "بدون إنفاق" : "No spending")
+                ForEach(0..<5,id:\.self) { i in
+                    RoundedRectangle(cornerRadius:4).fill(i == 0 ? parchment : jade.opacity(Double(i)/4))
+                        .frame(width:17,height:12)
+                }
+                Text(languageCode == "ar" ? "أعلى إنفاق" : "Highest")
+            }.font(.caption2).foregroundStyle(.secondary)
         }
     }
+
+    private func heatCell(_ point:DailyPoint, peak:Double, day:Int) -> some View {
+        let intensity = 0.18 + 0.82 * sqrt(point.amount/max(peak,0.000001))
+        let active = point.day == day
+        let box = RoundedRectangle(cornerRadius:10)
+        return Button { highlightDay = point.day } label: {
+            Text(String(point.day)).font(.system(.subheadline,design:.rounded).weight(.semibold))
+                .foregroundStyle(intensity > 0.72 ? Color.white : ink)
+                .frame(maxWidth:.infinity,minHeight:38)
+                .background(point.amount > 0 ? jade.opacity(intensity) : parchment,in:box)
+                .overlay(box.stroke(active ? ink : Color.clear,lineWidth:1.6))
+        }.buttonStyle(.plain).accessibilityValue(amountText(point.amount))
+            .accessibilityAddTraits(active ? .isSelected : [])
+    }
+
     private func weeklyPanel(_ weeks: [PurchaseWeek]) -> some View {
         let peak = weeks.compactMap(\.average).max() ?? 0
         let active = weeks.first { $0.first == highlightWeek } ?? weeks.last { $0.count > 0 } ?? weeks[0]
@@ -395,30 +437,58 @@ struct CalendarScreen: View {
         }.sorted { $0.amount > $1.amount }
         let focus = slices.first { $0.day == focusCategory } ?? slices.first
         return VStack(spacing:14) {
-            heading(tr(18))
-            Chart(slices) { slice in
-                SectorMark(angle:.value(tr(22),slice.amount),innerRadius:.ratio(0.73),
-                           outerRadius:.ratio(slice.day == focus?.day ? 1 : 0.94),angularInset:1.5)
-                    .cornerRadius(5).foregroundStyle(merchantTint(slice.day))
-                    .accessibilityLabel(tr(29+slice.day))
-            }.frame(height:158).overlay {
-                if let focus {
-                    VStack {
-                        Text(tr(29+focus.day)).font(.caption)
+            heading(languageCode == "ar" ? "وين صرفت أكثر؟" : tr(18))
+            if let focus {
+                HStack(spacing:16) {
+                    Chart(slices) { slice in
+                        SectorMark(angle:.value(tr(22),slice.amount),innerRadius:.ratio(0.72),
+                                   outerRadius:.ratio(slice.day == focus.day ? 1 : 0.90),angularInset:1)
+                            .cornerRadius(4).foregroundStyle(merchantTint(slice.day))
+                            .accessibilityLabel(tr(29+slice.day))
+                    }.frame(width:110,height:110).overlay {
                         Text((focus.amount/total).formatted(.percent.precision(.fractionLength(0)).locale(appLocale)))
-                            .font(.system(.title,design:.rounded).bold())
+                            .font(.system(.title3,design:.rounded).bold())
                     }
-                }
+                    VStack(alignment:.leading,spacing:6) {
+                        Text(tr(29+focus.day)).font(.headline)
+                        Text(amountText(focus.amount)).font(.title3.bold()).monospacedDigit()
+                            .lineLimit(1).minimumScaleFactor(0.55)
+                        Text(statLabel(1)+" · "+String(groups[focus.day]?.count ?? 0))
+                            .font(.caption).foregroundStyle(.secondary)
+                    }.frame(maxWidth:.infinity,alignment:.leading)
+                }.padding(.vertical,6)
             }
             ForEach(slices) { slice in
-                Button { focusCategory = slice.day } label: {
-                    HStack {
-                        Circle().fill(merchantTint(slice.day)).frame(width:13,height:13)
-                        statLine(tr(29+slice.day),groups[slice.day] ?? [])
-                    }.frame(minHeight:40).contentShape(Rectangle())
-                }.accessibilityAddTraits(slice.day == focus?.day ? .isSelected : [])
+                categoryRow(slice,rows:groups[slice.day] ?? [],total:total,active:slice.day == focus?.day)
             }
         }.statCard()
+    }
+
+    private func categoryRow(_ slice:DailyPoint,rows:[Expense],total:Double,active:Bool) -> some View {
+        let tint = merchantTint(slice.day)
+        let share = min(1,max(0,slice.amount/total))
+        return Button { focusCategory = slice.day } label: {
+            HStack(spacing:10) {
+                Image(systemName:Badge.icons[slice.day]).frame(width:36,height:36)
+                    .background(tint,in:RoundedRectangle(cornerRadius:12))
+                VStack(spacing:8) {
+                    HStack {
+                        Text(tr(29+slice.day)).font(.subheadline.bold())
+                        Spacer(minLength:2)
+                        Text(amountText(slice.amount)).font(.subheadline.bold()).monospacedDigit()
+                    }.lineLimit(1).minimumScaleFactor(0.55)
+                    HStack {
+                        ProgressView(value:share).tint(tint)
+                        Text(share.formatted(.percent.precision(.fractionLength(0)).locale(appLocale)))
+                            .font(.caption.weight(.medium)).monospacedDigit()
+                    }
+                    if active {
+                        Text(statLabel(3)+" · "+amountText(slice.amount/Double(max(1,rows.count))))
+                            .font(.caption).foregroundStyle(.secondary).frame(maxWidth:.infinity,alignment:.leading)
+                    }
+                }
+            }.padding(11).background(active ? tint.opacity(0.18) : parchment.opacity(0.55),in:RoundedRectangle(cornerRadius:17))
+        }.buttonStyle(.plain).accessibilityAddTraits(active ? .isSelected : [])
     }
     private func ranking(_ title: String,_ groups: [String:[Expense]]) -> some View {
         let totals = groups.mapValues { rates.total($0,currency) ?? -1 }
@@ -484,7 +554,8 @@ struct CalendarScreen: View {
                 .font(.subheadline).foregroundStyle(.secondary)
             dayHeader(filtered)
                 .padding(.horizontal,15).padding(.vertical,6)
-                .background(.white.opacity(0.68),in:RoundedRectangle(cornerRadius:16))
+                .background(Color.white,in:RoundedRectangle(cornerRadius:16))
+                .shadow(color:.black.opacity(0.035),radius:6,y:2)
                 .padding(.top,10)
         }.frame(maxWidth:.infinity).padding(.top,2).padding(.bottom,side ? 15 : 23)
     }
@@ -629,12 +700,12 @@ struct CalendarScreen: View {
         let relative = Month.calendar.isDateInToday(date) || Month.calendar.isDateInYesterday(date)
         let label = relative ? relativeDay(date) : date.formatted(.dateTime.weekday(.wide).day().month(.wide).locale(appLocale))
         return HStack(spacing:10) {
-            Text(languageCode == "ar" ? "مصروفات " + label : label)
-                .font(.subheadline.weight(.medium)).foregroundStyle(ink.opacity(0.8))
+            Text(languageCode == "ar" && relative ? "مصروفات " + label : label)
+                .font(.subheadline.weight(.semibold)).foregroundStyle(ink)
                 .lineLimit(1).minimumScaleFactor(0.6)
-            Divider().frame(height:18)
+            Spacer(minLength:4)
             SpendFigure(rows:items,rates:rates,code:currency,size:22)
-                .foregroundStyle(jade).layoutPriority(1)
+                .foregroundStyle(ink).layoutPriority(1)
         }.frame(maxWidth:.infinity,minHeight:32)
             .environment(\.layoutDirection,direction(languageCode))
             .accessibilityElement(children:.combine)
@@ -648,9 +719,9 @@ struct CalendarScreen: View {
     func transactions(_ width: CGFloat) -> some View {
         let items = filtered
         return VStack(spacing:6) {
-            HStack {
+            ZStack {
                 Button { add() } label: {
-                    Label(tr(20),systemImage:"plus").font(.subheadline.weight(.semibold))
+                    Label(tr(20),systemImage:"plus").font(.subheadline.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.6).frame(maxWidth:width-130)
                         .padding(.horizontal,14).frame(height:34)
                         .background(Color.black.opacity(0.05),in:Capsule())
                         .frame(height:44).contentShape(Rectangle())
@@ -661,14 +732,13 @@ struct CalendarScreen: View {
                         ForEach(0..<3,id:\.self) { Text(tr(9+$0)).tag($0) }
                     }
                 } label: {
-                    HStack(spacing:5) {
-                        Text(tr(9+sort))
-                        Image(systemName:"chevron.down").font(.caption2)
-                    }.font(.caption.weight(.medium)).padding(.horizontal,12).frame(height:34)
-                        .background(Color.black.opacity(0.04),in:Capsule())
-                }.frame(maxWidth:.infinity,alignment:.trailing)
+                    Image(systemName:"arrow.up.arrow.down").font(.subheadline.weight(.medium))
+                        .frame(width:34,height:34).background(.black.opacity(0.045),in:Circle())
+                        .frame(width:44,height:44).contentShape(Rectangle())
+                }.accessibilityLabel(tr(8)).accessibilityValue(tr(9+sort))
+                    .frame(maxWidth:.infinity,alignment:.trailing)
             }
-            }
+            }.frame(maxWidth:.infinity).transaction { $0.animation = nil }
             ScrollView {
                 entries(items).padding(.vertical,9)
             }.scrollIndicators(.hidden)

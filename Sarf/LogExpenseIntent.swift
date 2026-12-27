@@ -6,20 +6,20 @@ extension Notification.Name {
 }
 
 struct WalletExpenseIntent: AppIntent {
-    static var title: LocalizedStringResource = "سجل صرفية بعملة المعاملة"
+    static var title: LocalizedStringResource = "تسجيل مصروف تلقائي"
     static var description = IntentDescription("اربط المبلغ والتاجر من المحفظة، أو التطبيق والعنوان والنص من إشعار البنك. استخدم مصدرًا واحدًا في كل فرع.")
     static var openAppWhenRun: Bool = false
 
-    @Parameter(title: "المبلغ مع العملة")
+    @Parameter(title: "مبلغ المحفظة مع عملته")
     var payment: IntentCurrencyAmount?
 
-    @Parameter(title: "قيمة المبلغ المنفصلة")
+    @Parameter(title: "مبلغ العملية كرقم")
     var number: Double?
 
-    @Parameter(title: "رمز العملة من المعاملة")
+    @Parameter(title: "رمز عملة العملية")
     var iso: String?
 
-    @Parameter(title: "التاجر")
+    @Parameter(title: "اسم التاجر")
     var merchant: String?
 
     @Parameter(title: "تطبيق البنك")
@@ -32,9 +32,11 @@ struct WalletExpenseIntent: AppIntent {
     var alertBody: String?
 
     static var parameterSummary: some ParameterSummary {
-        Summary("سجل \(\.$payment) عند \(\.$merchant)") {
+        Summary("تسجيل مصروف من المحفظة أو إشعار البنك") {
             \.$number
             \.$iso
+            \.$merchant
+            \.$payment
             \.$bankApp
             \.$alertTitle
             \.$alertBody

@@ -1,3 +1,4 @@
+import CryptoKit
 import Foundation
 
 enum LedgerError: LocalizedError {
@@ -411,10 +412,8 @@ enum BankAlert {
         return merchants.values.first
     }
 
-    static func parse(app:String,title:String,body:String,now:Date = Date()) -> Expense? {
-        guard !app.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty,
-              title.utf8.count + body.utf8.count <= 4096 else { return nil }
-        var text = (title + "\n" + body).precomposedStringWithCanonicalMapping
+    private static func normalize(_ input:String) -> String {
+        var text = input.precomposedStringWithCanonicalMapping
         text = text.map { character -> String in
             if character.unicodeScalars.count == 1, let scalar = character.unicodeScalars.first,
                CharacterSet.decimalDigits.contains(scalar), let digit = character.wholeNumberValue {
@@ -433,30 +432,10 @@ enum BankAlert {
         // A wrapped country suffix can appear on the next line before the balance.
         text = text.replacingOccurrences(of:#"\R\s*([A-Z]{2})(?=\s+(?:ال)?متبقي)"#,
                                          with:" $1",options:.regularExpression)
-        guard text.range(of:blocked,options:.regularExpression) == nil,
-              text.range(of:uncertain,options:.regularExpression) == nil else { return nil }
+        return text
+    }
 
-        guard text.range(of:purchase,options:.regularExpression) != nil || text.range(of:completed,options:.regularExpression) != nil,
-              let amounts = amountMatcher, shopMatchers.count == 2 else { return nil }
-        let source = text as NSString
-        let full = NSRange(location:0,length:source.length)
-        var payment: (Double,String)?
-        var masks = [NSRange]()
-        for match in amounts.matches(in:text,range:full) {
-            let before = source.substring(to:match.range.location)
-            if let label = before.range(of:balance,options:.regularExpression) {
-                let start = NSRange(label,in:before).location
-                if let previous = masks.last, NSMaxRange(previous) > start { return nil }
-                masks.append(NSRange(location:start,length:NSMaxRange(match.range)-start))
-                continue
-            }
-            let after = source.substring(from:NSMaxRange(match.range))
-            if let suffix = after.range(of:balanceOnly,options:.regularExpression) {
-                masks.append(NSRange(location:match.range.location,
-                                     length:match.range.length + NSRange(suffix,in:after).length))
-                continue
-            }
-            guard payment == nil else { return nil }
+    private static func decode(_ match:NSTextCheckingResult,_ source:NSString) -> (Double,String)? {
             let prefix = match.range(at:1).location != NSNotFound
             let raw = source.substring(with:match.range(at:prefix ? 1 : 4)).uppercased()
             let key: String = raw.filter { !$0.isWhitespace && $0 != "." }
@@ -479,6 +458,50 @@ enum BankAlert {
             if scale != 1000, let dot = value.lastIndex(of:"."),
                value.distance(from:dot,to:value.endIndex) == 4 { return nil }
             guard let amount = Double(value) else { return nil }
+            return (amount,code)
+    }
+
+    static func parse(app:String,title:String,body:String,now:Date = Date(),rules:[Rule] = savedRules) -> Expense? {
+        guard !app.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty,
+              title.utf8.count + body.utf8.count <= 4096 else { return nil }
+        let text = normalize(title + "\n" + body)
+        guard text.range(of:blocked,options:.regularExpression) == nil,
+              text.range(of:uncertain,options:.regularExpression) == nil else { return nil }
+
+        let applicable = rules.filter { $0.bank == bankKey(app) }
+        if !applicable.isEmpty, let fields = Sample(body) {
+            var result: Expense?
+            for rule in applicable {
+                guard let name = fields.candidate(rule) else { continue }
+                guard let row = fields.expense(rule,name:name,now:now),
+                      name.lowercased() != bankKey(app) else { return nil }
+                if let previous = result, previous.merchant != name || previous.units != row.units || previous.currency != row.currency { return nil }
+                result = row
+            }
+            if let result { return result }
+        }
+        guard text.range(of:purchase,options:.regularExpression) != nil || text.range(of:completed,options:.regularExpression) != nil,
+              let amounts = amountMatcher, shopMatchers.count == 2 else { return nil }
+        let source = text as NSString
+        let full = NSRange(location:0,length:source.length)
+        var payment: (Double,String)?
+        var masks = [NSRange]()
+        for match in amounts.matches(in:text,range:full) {
+            let before = source.substring(to:match.range.location)
+            if let label = before.range(of:balance,options:.regularExpression) {
+                let start = NSRange(label,in:before).location
+                if let previous = masks.last, NSMaxRange(previous) > start { return nil }
+                masks.append(NSRange(location:start,length:NSMaxRange(match.range)-start))
+                continue
+            }
+            let after = source.substring(from:NSMaxRange(match.range))
+            if let suffix = after.range(of:balanceOnly,options:.regularExpression) {
+                masks.append(NSRange(location:match.range.location,
+                                     length:match.range.length + NSRange(suffix,in:after).length))
+                continue
+            }
+            guard payment == nil else { return nil }
+            guard let (amount,code) = decode(match,source) else { return nil }
             payment = (amount,code)
             masks.append(match.range)
         }
@@ -494,5 +517,103 @@ enum BankAlert {
             .replacingOccurrences(of:#"(?i)\h+(?=(?:at|لدى|عند)\h+|(?:merchant|اسم التاجر|التاجر)\h*[:：=-])"#,with:";",options:.regularExpression)
         guard let name = merchant(in:fields,app:app) else { return nil }
         return try? Expense.captured(amount:amount,merchant:name,code:code,now:now)
+    }
+}
+
+extension BankAlert {
+    // Match only the selected app and the exact surrounding token structure.
+    // The sample, amounts, account digits and merchant are never stored.
+    struct Rule: Codable, Equatable, Sendable {
+        let bank: String
+        let amountIndex: Int
+        let leading, trailing: Int
+        let fingerprint: Data
+    }
+    static let rulesKey = "bankTemplates.v1"
+    static var savedRules: [Rule] {
+        guard let data = UserDefaults.standard.data(forKey:rulesKey) else { return [] }
+        return (try? JSONDecoder().decode([Rule].self,from:data)) ?? []
+    }
+    static func bankKey(_ label:String) -> String {
+        label.split(whereSeparator:{ $0.isWhitespace }).joined(separator:" ").lowercased()
+    }
+    private struct Sample {
+        let source: NSString
+        let amounts: [NSTextCheckingResult]
+        let masked: NSString
+        let tokens: [NSRange]
+
+        init?(_ body:String) {
+            guard body.utf8.count <= 4096, !body.contains("◊"),
+                  let matcher = amountMatcher else { return nil }
+            let text = normalize(body)
+            guard text.range(of:blocked,options:.regularExpression) == nil,
+                  text.range(of:uncertain,options:.regularExpression) == nil else { return nil }
+            let ns = text as NSString
+            let matches = matcher.matches(in:text,range:NSRange(location:0,length:ns.length))
+            guard (1...6).contains(matches.count) else { return nil }
+            let buffer = NSMutableString(string:text)
+            for m in matches.reversed() { buffer.replaceCharacters(in:m.range,with:" ◊ ") }
+            let cleaned = (buffer as String).components(separatedBy:CharacterSet.whitespacesAndNewlines).filter { !$0.isEmpty }.joined(separator:" ")
+            guard let lexer = try? NSRegularExpression(pattern:#"[\p{L}\p{M}]+|\d+|[^\s]"#) else { return nil }
+            source = ns
+            amounts = matches
+            masked = cleaned as NSString
+            tokens = lexer.matches(in:cleaned,range:NSRange(location:0,length:(cleaned as NSString).length)).map(\.range)
+        }
+
+        func fingerprint(_ left:Int,_ right:Int) -> Data {
+            let surrounding = (0..<left).map { masked.substring(with:tokens[$0]) }
+                + ["\u{1f}"] + tokens.suffix(right).map { masked.substring(with:$0) }
+            let pattern = surrounding.joined(separator:" ").lowercased()
+                .replacingOccurrences(of:#"\d+"#,with:"#",options:.regularExpression)
+            return Data(SHA256.hash(data:Data(pattern.utf8)))
+        }
+        func candidate(_ rule:Rule) -> String? {
+            guard rule.leading >= 0, rule.trailing >= 0, rule.leading < tokens.count,
+                  rule.trailing < tokens.count-rule.leading,
+                  fingerprint(rule.leading,rule.trailing) == rule.fingerprint else { return nil }
+            let start = tokens[rule.leading].location
+            let end = NSMaxRange(tokens[tokens.count-rule.trailing-1])
+            return masked.substring(with:NSRange(location:start,length:end-start))
+        }
+        func expense(_ rule:Rule,name:String,now:Date) -> Expense? {
+            guard amounts.indices.contains(rule.amountIndex), name.count <= 100,
+                  !name.contains("◊"), hasMerchant(name), bankKey(name) != rule.bank,
+                  name.range(of:#"(?i)(?:\b(?:at|ref|merchant|time|on)\b|لدى|متبقي|الساعة|المرجع|[;|])"#,options:.regularExpression) == nil else { return nil }
+            let m = amounts[rule.amountIndex]
+            guard source.substring(to:m.range.location).range(of:balance,options:.regularExpression) == nil,
+                  source.substring(from:NSMaxRange(m.range)).range(of:balanceOnly,options:.regularExpression) == nil,
+                  let (value,code) = decode(m,source) else { return nil }
+            return try? Expense.captured(amount:value,merchant:name,code:code,now:now)
+        }
+    }
+
+    static func learn(app:String,body:String,amount:String,currency:String,merchant:String) -> Rule? {
+        let bank = bankKey(app)
+        let code = currency.trimmingCharacters(in:.whitespacesAndNewlines).uppercased()
+        let input = normalize(amount).trimmingCharacters(in:.whitespacesAndNewlines).replacingOccurrences(of:",",with:".")
+        let name = normalize(merchant).split(whereSeparator:{ $0.isWhitespace }).joined(separator:" ")
+        guard !bank.isEmpty, bank.count <= 80, bank.rangeOfCharacter(from:.letters) != nil,
+              let value = Double(input), let sample = Sample(body),
+              !name.isEmpty, !name.contains("◊"),
+              let range = (sample.masked as String).range(of:name,options:.caseInsensitive),
+              let expected = try? Expense.captured(amount:value,merchant:name,code:code) else { return nil }
+        let match = NSRange(range,in:sample.masked as String)
+        guard sample.masked.substring(from:NSMaxRange(match)).range(of:name,options:.caseInsensitive) == nil,
+              let left = sample.tokens.firstIndex(where:{ $0.location == match.location }),
+              let last = sample.tokens.firstIndex(where:{ NSMaxRange($0) == NSMaxRange(match) }) else { return nil }
+        let right = sample.tokens.count-last-1
+        let context = sample.masked.substring(to:match.location)+" "+sample.masked.substring(from:NSMaxRange(match))
+        guard context.filter({$0.isLetter}).count >= 2 else { return nil }
+        let signature = sample.fingerprint(left,right)
+        var learned: Rule?
+        for index in sample.amounts.indices {
+            let rule = Rule(bank:bank,amountIndex:index,leading:left,trailing:right,fingerprint:signature)
+            guard let row = sample.expense(rule,name:name,now:Date()), row.currency == code, row.units == expected.units else { continue }
+            if learned != nil { return nil }
+            learned = rule
+        }
+        return learned
     }
 }

@@ -118,6 +118,27 @@ struct StoreCheck {
     }
 
     static func checkBankAlerts() async throws {
+        let training = "خصمAED12.50 من حساب *000 نقطة المقهى متبقي AED30.00"
+        guard let template = BankAlert.learn(app:"Example Bank",body:training,amount:"١٢٫٥٠",currency:"aed",merchant:"المقهى")
+        else { fatalError("Bank sample did not train") }
+        let templateBytes = try JSONEncoder().encode([template])
+        let serialized = String(decoding:templateBytes,as:UTF8.self)
+        precondition(!serialized.contains("المقهى") && !serialized.contains("12.50") && !serialized.contains("خصم"))
+        let templates = try JSONDecoder().decode([BankAlert.Rule].self,from:templateBytes)
+        func trained(_ body:String,_ bank:String = "Example Bank",_ title:String = "") -> Expense? {
+            BankAlert.parse(app:bank,title:title,body:body,rules:templates)
+        }
+        let second = "خصمEUR8.22 من حساب *123 نقطة Rail Shop DE متبقي EUR14.40"
+        let learned = trained(second,"EXAMPLE BANK","Transaction")
+        precondition(learned?.units == 822 && learned?.currency == "EUR" && learned?.merchant == "Rail Shop DE")
+        precondition(trained(second,"Other Bank") == nil)
+        precondition(trained(second,"Example Bank","Declined") == nil)
+        precondition(trained("خصمEUR8.22 من حساب *123 نقطة متبقي EUR14.40") == nil)
+        precondition(trained("خصمEUR8.22 من حساب *123 نقطة مجهول متبقي EUR14.40") == nil)
+        precondition(trained("إيداعEUR8.22 من حساب *123 نقطة Rail Shop DE متبقي EUR14.40") == nil)
+        precondition(BankAlert.learn(app:"Example Bank",body:training,amount:"30",currency:"AED",merchant:"المقهى") == nil)
+        precondition(BankAlert.learn(app:"Example Bank",body:training,amount:"12.50",currency:"USD",merchant:"المقهى") == nil)
+        precondition(BankAlert.learn(app:"Example Bank",body:"Paid AED12 at Cafe; AED12",amount:"12",currency:"AED",merchant:"Cafe") == nil)
         func alert(_ text:String) -> Expense? {
             BankAlert.parse(app:"ADIB Mobile",title:"",body:text)
         }

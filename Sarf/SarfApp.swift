@@ -32,6 +32,7 @@ func symbol(_ code: String) -> String { languageCode == "ar" && code == "AED" ? 
 let categories = ["", "cup", "cart", "car", "food", "fuel", "shop", "play", "other"]
 
 struct Badge: View {
+    static let icons = ["bag","cup.and.saucer.fill","cart.fill","car.fill","fork.knife","fuelpump.fill","bag.fill","play.fill","creditcard.fill"]
     @Environment(\.merchantColors) private var palette
     let entry: Expense
     let size: CGFloat
@@ -43,7 +44,7 @@ struct Badge: View {
     var body: some View {
         let i = index
         let color = merchantTint(palette[entry.colorKey] ?? 0)
-        Image(systemName: ["bag","cup.and.saucer.fill","cart.fill","car.fill","fork.knife","fuelpump.fill","bag.fill","play.fill","creditcard.fill"][i])
+        Image(systemName: Self.icons[i])
             .font(.system(size:size * 0.51,weight:.semibold)).foregroundStyle(ink)
             .frame(width:size,height:size).background(color,in:RoundedRectangle(cornerRadius:size*0.26))
     }
@@ -185,7 +186,7 @@ struct Guide: View {
             Section(languageCode == "ar" ? "إشعار البنك · iOS 27" : "Bank alert · iOS 27") {
                 if languageCode == "ar" {
                     Text("احتفظ بأتمتة المحفظة. أضف أتمتة ثانية عند تلقي إشعار من تطبيق البنك فقط، مثل ADIB Mobile، واختر التشغيل فورًا.")
-                    Text("أضف «سجل صرفية بعملة المعاملة» ووسّع الإجراء. اترك حقول المحفظة فارغة واختر من متغيّر الإشعار الحقول التالية.")
+                    Text("أضف «تسجيل مصروف تلقائي» ووسّع الإجراء. اترك حقول المحفظة فارغة واختر من متغيّر الإشعار الحقول التالية.")
                     LabeledContent("تطبيق البنك",value:"تطبيق")
                     LabeledContent("عنوان الإشعار",value:"العنوان الرئيسي")
                     LabeledContent("نص الإشعار",value:"النص")
@@ -197,15 +198,15 @@ struct Guide: View {
                     Text("Processed on device. Bank notifications require a merchant, amount and currency. We ignore balances and deposits and check Wallet purchases for duplicates.")
                 }
             }
-            Text("Sarf · سجل صرفية بعملة المعاملة").font(.footnote)
-            NavigationLink(languageCode == "ar" ? "جرّب قراءة إشعار" : "Preview a bank alert") {
+            Text("Sarf · تسجيل مصروف تلقائي").font(.footnote)
+            NavigationLink(languageCode == "ar" ? "قوالب إشعارات البنك" : "Bank templates") {
                 AlertPreview()
             }
             Section("WalletAmount") {
                 if languageCode == "ar" {
                     Text("إذا ما وصلت العملة تلقائيًا، استخدم هالطريقة في نفس الأتمتة.")
                     Text("١. قبل إجراء صرفياتي، أضف «تعيين متغير» وسمّه WalletAmount. اختر «المبلغ» من المعاملة.")
-                    Text("٢. في إجراء صرفياتي، اترك «المبلغ مع العملة» فارغًا واربط «التاجر» بالمعاملة.")
+                    Text("٢. في إجراء صرفياتي، اترك «مبلغ المحفظة مع عملته» فارغًا واربط «اسم التاجر» بالمعاملة.")
                     Text("٣. وسّع الإجراء. من WalletAmount اختر Currency Amount اللي تحت Currency Code للقيمة، واختر Currency Code لرمز العملة.")
                     Text("استخدم طريقة وحدة بس عشان ما تتكرر العملية.")
                 } else {
@@ -219,36 +220,92 @@ struct Guide: View {
 }
 
 private struct AlertPreview: View {
+    @State private var app = ""
     @State private var sample = ""
+    @State private var amount = ""
+    @State private var code = ""
+    @State private var seller = ""
+    @AppStorage(BankAlert.rulesKey) private var data = Data()
+    @State private var saved = false
     private var arabic: Bool { languageCode == "ar" }
+    private var rules:[BankAlert.Rule] { (try? JSONDecoder().decode([BankAlert.Rule].self,from:data)) ?? [] }
+    private func persist(_ list:[BankAlert.Rule]) {
+        if let encoded = try? JSONEncoder().encode(list) { data = encoded }
+    }
+    private func save(_ rule:BankAlert.Rule) {
+        var list = rules.filter { $0.bank != rule.bank || $0.fingerprint != rule.fingerprint }
+        list.append(rule)
+        persist(list)
+        sample = ""; seller = ""; amount = ""; code = ""
+        saved = true
+    }
+    private var inputs:some View {
+        Section {
+            TextField(arabic ? "اسم تطبيق البنك كما يظهر في الإشعار" : "Exact bank app name",text:$app)
+            TextField(arabic ? "الصق نص إشعار شراء بدون العنوان" : "Paste the purchase body without the title",text:$sample,axis:.vertical)
+                .lineLimit(3...7)
+            Button(arabic ? "تجربة بمثال" : "Load example") {
+                app = "Example Bank"
+                sample = arabic ? "خصمAED12.50 من حساب *000 لدى المقهى متبقي AED30.00" : "Purchase AED 12.50 at Cafe. Available balance AED 30"
+                amount = "12.50"; code = "AED"; seller = arabic ? "المقهى" : "Cafe"
+            }
+        } footer: {
+            Text(arabic ? "استبدل أرقام الحساب والبطاقة بأصفار قبل اللصق. المعاينة على جهازك وما تسجّل مصروف." : "Replace account and card digits with zeros before pasting. Local preview only. No expense is recorded.")
+        }
+        if !sample.isEmpty {
+            Section {
+                TextField(arabic ? "اسم التاجر كما ورد في النص" : "Merchant exactly as written",text:$seller)
+                TextField(arabic ? "مبلغ الشراء بدون فواصل الآلاف" : "Purchase amount without grouping",text:$amount).keyboardType(.decimalPad)
+                TextField(arabic ? "رمز العملة مثل AED" : "Currency code, e.g. AED",text:$code).textInputAutocapitalization(.characters)
+            } header: { Text(arabic ? "حدّد بيانات الشراء" : "Identify the purchase") }
+              footer: { Text(arabic ? "اكتب مبلغ العملية، وتجنّب الرصيد المتبقي. اختَر مثال فيه اسم التاجر ومبلغ واضح وعملة." : "Use the purchase amount. Choose a sample with a distinct merchant, amount and currency.") }
+        }
+    }
+
+    @ViewBuilder private var preview:some View {
+        let rule = BankAlert.learn(app:app,body:sample,amount:amount,currency:code,merchant:seller)
+        let testing = amount.isEmpty && code.isEmpty && seller.isEmpty
+        let valid = testing || rule != nil
+        let bank = app.isEmpty ? "Preview" : app
+        Section {
+            if valid, let row = BankAlert.parse(app:bank,title:"",body:sample,rules:rule.map { [$0] } ?? rules) {
+                LabeledContent(arabic ? "التاجر" : "Merchant",value:row.merchant)
+                LabeledContent(arabic ? "المبلغ" : "Amount",value:Expense.amount(row.units,row.currency))
+                LabeledContent(arabic ? "العملة" : "Currency",value:row.currency)
+                if let rule {
+                    Button(arabic ? "حفظ قالب البنك" : "Save bank template") { save(rule) }
+                }
+            } else {
+                Text(arabic ? "تأكد من اسم التطبيق وبيانات الشراء. إذا تكرر المبلغ أو اسم التاجر، جرّب إشعار ثاني." : "Check the app name and purchase fields. Try another sample if the amount or merchant repeats.").font(.footnote)
+            }
+            Button(arabic ? "مسح المثال" : "Clear sample") {
+                sample = ""; amount = ""; code = ""; seller = ""
+            }
+        } header: { Text(arabic ? "معاينة الاستخراج" : "Extraction preview") }
+          footer: { Text(arabic ? "نحفظ اسم التطبيق وبصمة ترتيب الحقول فقط. لاختبار القالب، الصق إشعار ثاني واترك بيانات الشراء فاضية." : "Only the app name and a pattern fingerprint are saved. To test, paste another alert and leave purchase fields empty.") }
+    }
 
     var body: some View {
         Form {
-            Section {
-                TextField(arabic ? "عنوان الإشعار ونصّه" : "Title and body",text:$sample,axis:.vertical)
-                    .lineLimit(3...7).autocorrectionDisabled().textInputAutocapitalization(.never)
-                Button(arabic ? "جرّب مثال" : "Try an example") {
-                    sample = arabic ? "خصمAED12.50 من حساب *000 لدى المقهى متبقي AED30.00" : "Purchase AED 12.50 at Cafe. Available balance AED 30"
-                }
-                Button(arabic ? "مثال خصم بدون اسم تاجر" : "Try a debit without a merchant") {
-                    sample = arabic ? "تم خصم 24.50AED من حسابك الرصيد هو 350.00AED" : "Your account was debited AED 24.50. Available balance AED 350.00"
-                }
-            } footer: {
-                Text(arabic ? "المعاينة محلية ولا تسجّل مصروف. احذف أي بيانات شخصية أو أرقام بطاقات قبل اللصق." : "Local preview only. Remove personal and card details before pasting.")
-            }
-            if !sample.isEmpty {
-                Section {
-                    if let row = BankAlert.parse(app:"Preview",title:"",body:sample) {
-                        LabeledContent(tr(13),value:row.merchant)
-                        LabeledContent(tr(22),value:row.price)
-                    } else {
-                        Text(arabic ? "ما لقينا عملية شراء واضحة باسم التاجر والمبلغ والعملة. هالإشعار ما بينسجّل." : "No clear purchase with a merchant, amount and currency. This alert will be skipped.")
+            inputs
+            if !sample.isEmpty { preview }
+            if !rules.isEmpty {
+                Section(arabic ? "القوالب المحفوظة" : "Saved templates") {
+                    ForEach(Array(rules.enumerated()),id:\.offset) { index, rule in
+                        HStack {
+                            Text(rule.bank+" · "+String(index+1))
+                            Spacer()
+                            Button(role:.destructive) { persist(rules.filter { $0 != rule }) } label: {
+                                Image(systemName:"trash").accessibilityLabel(arabic ? "حذف القالب" : "Delete template")
+                            }.buttonStyle(.borderless)
+                        }
                     }
-                    Button(arabic ? "مسح" : "Clear") { sample = "" }
                 }
             }
-        }.navigationTitle(arabic ? "معاينة الإشعار" : "Alert preview")
-            .navigationBarTitleDisplayMode(.inline)
+        }.navigationTitle(arabic ? "قوالب إشعارات البنك" : "Bank templates")
+            .navigationBarTitleDisplayMode(.inline).scrollDismissesKeyboard(.interactively)
+            .autocorrectionDisabled().textInputAutocapitalization(.never)
+            .alert(arabic ? "تم حفظ القالب" : "Template saved",isPresented:$saved) { Button(tr(21)) {} }
     }
 }
 
@@ -350,6 +407,7 @@ struct Preferences: View {
                         }
                     }
                     NavigationLink(automationTitle) { Guide() }
+                    NavigationLink(languageCode == "ar" ? "قوالب إشعارات البنك" : "Bank templates") { AlertPreview() }
                 }
                 Section {
                     Picker(paperText(0),selection:$side) {
