@@ -10,13 +10,13 @@ struct WalletExpenseIntent: AppIntent {
     static var description = IntentDescription("اربط المبلغ والتاجر من المحفظة، أو التطبيق والعنوان والنص من إشعار البنك. استخدم مصدرًا واحدًا في كل فرع.")
     static var openAppWhenRun: Bool = false
 
-    @Parameter(title: "مبلغ المحفظة مع عملته")
+    @Parameter(title: "مبلغ Apple Pay بالعملة")
     var payment: IntentCurrencyAmount?
 
-    @Parameter(title: "المبلغ بدون رمز العملة")
+    @Parameter(title: "قيمة المبلغ")
     var number: Double?
 
-    @Parameter(title: "رمز العملة من المعاملة")
+    @Parameter(title: "رمز العملة")
     var iso: String?
 
     @Parameter(title: "اسم التاجر")
@@ -32,14 +32,14 @@ struct WalletExpenseIntent: AppIntent {
     var alertBody: String?
 
     static var parameterSummary: some ParameterSummary {
-        Summary("تسجيل مصروف من Apple Pay أو إشعار البنك") {
-            \.$number
-            \.$iso
-            \.$merchant
+        Summary("تسجيل مصروف تلقائي") {
             \.$payment
+            \.$merchant
             \.$bankApp
             \.$alertTitle
             \.$alertBody
+            \.$number
+            \.$iso
         }
     }
 

@@ -31,7 +31,12 @@ struct CalendarScreen: View {
     private enum StatsPage: String { case categories, overview, weeks, merchants }
     @State private var section: StatsPage = .categories
 
+    @State private var hue = 0.42
+    private func pastel(_ index:Int) -> Color {
+        Color(hue:(hue + Double(index)*0.382).truncatingRemainder(dividingBy:1),saturation:0.28,brightness:0.99)
+    }
     private func showStatistics() {
+        hue = (hue + Double.random(in:0.17...0.83)).truncatingRemainder(dividingBy:1)
         section = .categories
         focusCategory = nil
         highlightDay = nil
@@ -122,6 +127,7 @@ struct CalendarScreen: View {
             Editor(item) { fresh,row in
                 install(fresh)
                 if let row, let d = Month.stamp.date(from:row.date+" "+row.time) {
+                    guard Month(d).year >= 1996 else { return }
                     month = Month(d)
                     selected = Month.calendar.component(.day,from:d)
                 }
@@ -215,8 +221,8 @@ struct CalendarScreen: View {
                 Image(systemName:icon).font(.system(size:16,weight:.medium))
                 Text(title).font(.caption.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.6)
             }.frame(maxWidth:.infinity,minHeight:52)
-                .foregroundStyle(active ? Color.white : ink)
-                .background(active ? ink : Color.clear,in:RoundedRectangle(cornerRadius:16))
+                .foregroundStyle(ink)
+                .background(active ? pastel(0) : Color.clear,in:RoundedRectangle(cornerRadius:16))
                 .contentShape(Rectangle())
         }.buttonStyle(.plain).accessibilityAddTraits(active ? .isSelected : [])
     }
@@ -226,7 +232,7 @@ struct CalendarScreen: View {
         let total = rates.total(items,currency)
         return VStack(spacing:10) {
                 HStack {
-                    Button { if month.year > 1900 || month.number > 1 { selectMonth(-1) } } label: {
+                    Button { if month.year > 1996 || month.number > 1 { selectMonth(-1) } } label: {
                         Image(systemName:"chevron.left").frame(width:44,height:44)
                     }.accessibilityLabel(month.next(-1).localizedName)
                     Button { choosingMonth = true } label: { MonthTitle(month:month).frame(maxWidth:.infinity) }
@@ -266,6 +272,7 @@ struct CalendarScreen: View {
                             ranking(tr(13),Dictionary(grouping:items,by:\.colorKey))
                         case .categories:
                             distribution(items,total:total)
+                            insights(items,total:total)
                         case .overview:
                             spendingCalendar(items).statCard()
                         }
@@ -304,7 +311,7 @@ struct CalendarScreen: View {
                         .monospacedDigit()
                     Text("1–"+String(change.days)+" "+prior.localizedName+" · "+amountText(change.previous))
                 }.font(.caption.weight(.semibold))
-                    .foregroundStyle(change.ratio > 0 ? Color(red:0.62,green:0.28,blue:0.13) : jade)
+                    .foregroundStyle(ink)
                     .padding(.vertical,8).padding(.horizontal,12)
                     .background(ink.opacity(0.045),in:Capsule())
             }
@@ -320,6 +327,10 @@ struct CalendarScreen: View {
     }
     private func selectMonth(_ delta: Int) {
         let target = month.next(delta)
+        guard target.year >= 1996 else { return }
+        highlightDay = nil
+        highlightWeek = nil
+        focusCategory = nil
         month = target
         selected = defaultDay(target)
     }
@@ -365,7 +376,7 @@ struct CalendarScreen: View {
                 Spacer()
                 Text(amountText(days[day-1].amount)).monospacedDigit()
                 Image(systemName:"chevron.forward").font(.caption)
-              }.font(.subheadline.bold()).foregroundStyle(jade).frame(minHeight:44).contentShape(Rectangle())
+              }.font(.subheadline.bold()).foregroundStyle(ink).frame(minHeight:44).contentShape(Rectangle())
             }
             VStack(spacing:4) {
                 HStack(spacing:4) {
@@ -388,7 +399,7 @@ struct CalendarScreen: View {
             HStack(spacing:5) {
                 Text(languageCode == "ar" ? "بدون إنفاق" : "No spending")
                 ForEach(0..<5,id:\.self) { i in
-                    RoundedRectangle(cornerRadius:4).fill(i == 0 ? parchment : jade.opacity(Double(i)/4))
+                    RoundedRectangle(cornerRadius:4).fill(i == 0 ? parchment : pastel(0).opacity(Double(i)/4))
                         .frame(width:17,height:12)
                 }
                 Text(languageCode == "ar" ? "أعلى إنفاق" : "Highest")
@@ -402,10 +413,10 @@ struct CalendarScreen: View {
         let box = RoundedRectangle(cornerRadius:10)
         return Button { highlightDay = point.day } label: {
             Text(String(point.day)).font(.system(.subheadline,design:.rounded).weight(.semibold))
-                .foregroundStyle(intensity > 0.72 ? Color.white : ink)
+                .foregroundStyle(ink)
                 .frame(maxWidth:.infinity,minHeight:38)
-                .background(point.amount > 0 ? jade.opacity(intensity) : parchment,in:box)
-                .overlay(box.stroke(active ? ink : Color.clear,lineWidth:1.6))
+                .background(point.amount > 0 ? pastel(0).opacity(intensity) : parchment,in:box)
+                .overlay(box.stroke(active ? Color.gray : Color.clear,lineWidth:1.6))
         }.buttonStyle(.plain).accessibilityValue(amountText(point.amount))
             .accessibilityAddTraits(active ? .isSelected : [])
     }
@@ -423,7 +434,7 @@ struct CalendarScreen: View {
                         VStack(spacing:8) {
                             ZStack(alignment:.bottom) {
                                 Capsule().fill(parchment).frame(height:86)
-                                Capsule().fill(chosen ? jade : jade.opacity(0.35))
+                                Capsule().fill(chosen ? pastel(0) : pastel(0).opacity(0.35))
                                     .frame(height:week.count == 0 ? 0 : max(5,CGFloat(ratio)*86))
                             }.frame(width:24)
                             Text(week.first == week.last ? String(week.first) : "\(week.first)–\(week.last)")
@@ -437,7 +448,7 @@ struct CalendarScreen: View {
                 metric(statLabel(3),amountText(active.average))
                 metric(statLabel(1),String(active.count))
                 metric(tr(6),amountText(active.total))
-            }.padding(.vertical,12).background(jade.opacity(0.07),in:RoundedRectangle(cornerRadius:15))
+            }.padding(.vertical,12).background(pastel(0).opacity(0.3),in:RoundedRectangle(cornerRadius:15))
         }.statCard()
     }
     private func distribution(_ items:[Expense],total:Double) -> some View {
@@ -453,7 +464,7 @@ struct CalendarScreen: View {
                     Chart(slices) { slice in
                         SectorMark(angle:.value(tr(22),slice.amount),innerRadius:.ratio(0.72),
                                    outerRadius:.ratio(slice.day == focus.day ? 1 : 0.90),angularInset:1)
-                            .cornerRadius(4).foregroundStyle(merchantTint(slice.day))
+                            .cornerRadius(4).foregroundStyle(pastel(slice.day))
                             .accessibilityLabel(tr(29+slice.day))
                     }.frame(width:110,height:110).overlay {
                         Text((focus.amount/total).formatted(.percent.precision(.fractionLength(0)).locale(appLocale)))
@@ -475,7 +486,7 @@ struct CalendarScreen: View {
     }
 
     private func categoryRow(_ slice:DailyPoint,rows:[Expense],total:Double,active:Bool) -> some View {
-        let tint = merchantTint(slice.day)
+        let tint = pastel(slice.day)
         let share = min(1,max(0,slice.amount/total))
         return Button { focusCategory = slice.day } label: {
             HStack(spacing:10) {
@@ -499,6 +510,37 @@ struct CalendarScreen: View {
                 }
             }.padding(11).background(active ? tint.opacity(0.18) : parchment.opacity(0.55),in:RoundedRectangle(cornerRadius:17))
         }.buttonStyle(.plain).accessibilityAddTraits(active ? .isSelected : [])
+    }
+    private func insights(_ items:[Expense],total:Double) -> some View {
+        let days = Dictionary(grouping:items,by: \.date)
+        let peak = days.keys.sorted().max { (rates.total(days[$0] ?? [],currency) ?? 0) < (rates.total(days[$1] ?? [],currency) ?? 0) }
+        let frequent = Dictionary(grouping:items,by: \.colorKey).values.max { $0.count < $1.count }
+        return VStack(alignment:.leading,spacing:12) {
+            if let peak, let day = Int(peak.suffix(2)), let rows = days[peak] {
+                Button {
+                    selected = day
+                    overview = false
+                } label: {
+                    VStack(alignment:.leading,spacing:6) {
+                        heading(languageCode == "ar" ? "أي يوم صرفت أكثر؟" : "Highest spending day")
+                        HStack {
+                            statLine(String(day)+" "+month.localizedName,rows)
+                            Image(systemName:"chevron.forward").font(.caption)
+                        }
+                    }.padding(12).background(pastel(1).opacity(0.33),in:RoundedRectangle(cornerRadius:16))
+                }
+            }
+            if let frequent, frequent.count > 1, let seller = frequent.first {
+                heading(languageCode == "ar" ? "منو أكثر تاجر اشتريت منه؟" : "Most frequent merchant")
+                statLine(seller.merchant,frequent)
+                Divider()
+            }
+            HStack {
+                Text(languageCode == "ar" ? "متوسط يوم الشراء" : "Average per spending day")
+                Spacer()
+                Text(amountText(total/Double(max(1,days.count)))).bold()
+            }.font(.subheadline)
+        }.statCard()
     }
     private func ranking(_ title: String,_ groups: [String:[Expense]]) -> some View {
         let totals = groups.mapValues { rates.total($0,currency) ?? -1 }
@@ -550,29 +592,29 @@ struct CalendarScreen: View {
             .presentationDetents([.medium,.large]).presentationDragIndicator(.visible)
     }
     func summary(_ width: CGFloat) -> some View {
-        VStack(spacing:1) {
-            Button { showStatistics() } label: {
-                SpendFigure(rows:list,rates:rates,code:currency,size:width*0.14)
-                    .frame(maxWidth:.infinity)
-                    .frame(height:max(44,width*0.17))
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .disabled(old != nil)
-            .accessibilityHint(Text(statLabel(0)+" · "+month.localizedName+" "+String(month.year)))
-            Text(languageCode == "ar" ? "إجمالي مصروفات " + month.localizedName : tr(6) + " · " + month.localizedName)
-                .font(.subheadline).foregroundStyle(.secondary)
+        VStack(spacing:7) {
             dayHeader(filtered)
-                .padding(.horizontal,15).padding(.vertical,6)
-                .background(Color.white,in:RoundedRectangle(cornerRadius:16))
-                .shadow(color:.black.opacity(0.035),radius:6,y:2)
-                .padding(.top,10)
-        }.frame(maxWidth:.infinity).padding(.top,2).padding(.bottom,side ? 15 : 23)
+            Button { showStatistics() } label: {
+                HStack(spacing:8) {
+                    Image(systemName:"chart.bar.fill").font(.caption)
+                    Text(languageCode == "ar" ? "إجمالي " + month.localizedName : tr(6)+" · "+month.localizedName)
+                        .font(.subheadline.weight(.medium)).lineLimit(1).minimumScaleFactor(0.65)
+                    Spacer(minLength:2)
+                    SpendFigure(rows:list,rates:rates,code:currency,size:21)
+                    Image(systemName:"chevron.forward").font(.caption2.bold()).foregroundStyle(.secondary)
+                }.padding(.horizontal,14).frame(minHeight:44)
+                 .background(Color(white:0.96),in:RoundedRectangle(cornerRadius:15))
+                 .environment(\.layoutDirection,direction(languageCode))
+            }.disabled(old != nil).accessibilityHint(statLabel(0))
+        }.padding(6).padding(.top,3)
+         .background(LinearGradient(colors:[.white,Color(white:0.994)],startPoint:.top,endPoint:.bottom),in:RoundedRectangle(cornerRadius:21))
+         .shadow(color:.black.opacity(0.045),radius:9,y:4)
+         .padding(.bottom,side ? 15 : 23)
     }
     func turn(_ n: Int) {
         if old != nil { queued = n; return }
         let target = month.next(n)
-        guard (1900...9999).contains(target.year) else { return }
+        guard (1996...9999).contains(target.year) else { return }
         if reduce {
             month = target
             selected = defaultDay(target)
@@ -626,7 +668,7 @@ struct CalendarScreen: View {
                 if !tracking {
                     guard old == nil, abs(x) > max(10,abs(cross)*1.2) else { return }
                     let target = month.next(x < 0 ? 1 : -1)
-                    guard (1900...9999).contains(target.year) else { return }
+                    guard (1996...9999).contains(target.year) else { return }
                     beginTurn(target,forward:x < 0)
                     tracking = true
                 }
@@ -709,16 +751,11 @@ struct CalendarScreen: View {
         let date = Month.calendar.date(byAdding:.day,value:(selected ?? 1)-1,to:month.start) ?? month.start
         let relative = Month.calendar.isDateInToday(date) || Month.calendar.isDateInYesterday(date)
         let label = relative ? relativeDay(date) : date.formatted(.dateTime.weekday(.wide).day().month(.wide).locale(appLocale))
-        return HStack(spacing:10) {
-            Text(languageCode == "ar" && relative ? "مصروفات " + label : label)
-                .font(.subheadline.weight(.semibold)).foregroundStyle(ink)
-                .lineLimit(1).minimumScaleFactor(0.6)
-            Spacer(minLength:4)
-            SpendFigure(rows:items,rates:rates,code:currency,size:22)
-                .foregroundStyle(ink).layoutPriority(1)
-        }.frame(maxWidth:.infinity,minHeight:32)
-            .environment(\.layoutDirection,direction(languageCode))
-            .accessibilityElement(children:.combine)
+        return VStack(spacing:1) {
+            Text(languageCode == "ar" ? "مصروفات " + label : label)
+                .font(.subheadline.weight(.medium)).lineLimit(1).minimumScaleFactor(0.7)
+            SpendFigure(rows:items,rates:rates,code:currency,size:48).frame(height:58)
+        }.foregroundStyle(ink).frame(maxWidth:.infinity).accessibilityElement(children:.combine)
     }
     private func returnToToday() {
         guard old == nil else { return }
@@ -727,18 +764,22 @@ struct CalendarScreen: View {
         else { turn((now.year-month.year)*12+now.number-month.number) }
     }
     private func expenseActions(_ width: CGFloat, count: Int) -> some View {
+        ZStack {
         Button { add() } label: {
             Label(tr(20),systemImage:"plus")
                 .font(.subheadline.weight(.semibold))
                 .lineLimit(1).minimumScaleFactor(0.6)
                 .padding(.horizontal,16).frame(height:34)
                 .background(Color.black.opacity(0.055),in:Capsule())
-                .frame(maxWidth:max(1,width-104),minHeight:44)
+                .frame(minHeight:44).frame(maxWidth:max(1,width-104),alignment:count == 0 ? .center : .leading)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .disabled(old != nil)
-        .frame(maxWidth:.infinity,alignment:.center)
+        .frame(maxWidth:.infinity,alignment:count == 0 ? .center : .leading)
+        .id(count > 0)
+        .transition(.asymmetric(insertion:.opacity.animation(reduce ? nil : .easeIn(duration:0.13).delay(0.1)),removal:.opacity.animation(reduce ? nil : .easeOut(duration:0.1))))
+        }.animation(reduce ? nil : .linear(duration:0.23),value:count > 0)
         .frame(height:44)
         .overlay(alignment:.trailing) {
             if count > 1 {
@@ -754,7 +795,7 @@ struct CalendarScreen: View {
             }
         }
         .environment(\.layoutDirection,.leftToRight)
-        .transaction { $0.animation = nil; $0.disablesAnimations = true }
+
     }
     func transactions(_ width: CGFloat) -> some View {
         let items = filtered
@@ -829,7 +870,7 @@ struct MonthSheet: View {
                     Text(paperText(3)).font(.system(size:14,weight:.semibold))
                         .lineLimit(1).minimumScaleFactor(0.65).padding(.horizontal,10)
                         .frame(minWidth:48,maxWidth:width*0.21,minHeight:28)
-                        .background(parchment,in:Capsule()).frame(height:44).contentShape(Rectangle())
+                        .background(Color(white:0.932),in:Capsule()).frame(height:44).contentShape(Rectangle())
                 }.layoutPriority(1).opacity(showToday ? 1 : 0)
                     .disabled(!showToday).accessibilityHidden(!showToday)
                 ForEach([-1,1],id:\.self) { n in
@@ -1040,7 +1081,7 @@ private struct MonthJump: View {
                     }
                 }.frame(maxWidth:.infinity).clipped()
                 Picker(languageCode == "ar" ? "السنة" : "Year",selection:$year) {
-                    ForEach(1900..<10000,id:\.self) { y in Text(String(y)).tag(y) }
+                    ForEach(1996..<10000,id:\.self) { y in Text(String(y)).tag(y) }
                 }.frame(maxWidth:.infinity).clipped()
             }.pickerStyle(.wheel).labelsHidden()
             Button(tr(21)) { apply((year-month.year)*12+number-month.number) }

@@ -1,6 +1,33 @@
 import CryptoKit
 import Foundation
 
+enum MerchantClassifier {
+    private static func normalized(_ raw:String) -> String {
+        let folded = raw.folding(options:[.diacriticInsensitive,.caseInsensitive,.widthInsensitive],locale:Locale(identifier:"en_US_POSIX"))
+            .replacingOccurrences(of:"[أإآ]",with:"ا",options:.regularExpression)
+            .replacingOccurrences(of:"ـ",with:"")
+        return " " + folded.split { !$0.isLetter && !$0.isNumber }.joined(separator:" ") + " "
+    }
+
+    // Specific brands and services take precedence over their parent companies.
+    private static let rules:[(Int,[String])] = [
+        (4,"uber eats|ubereats|noon food|careem food|نون فود|كريم فود|طلبات|talabat|deliveroo|zomato|keeta|doordash"),
+        (2,"noon minutes|amazon fresh|careem quik|كارفور|لولو هايبر|lulu hypermarket|luluhypermarket|carrefour|spinneys|waitrose|union coop|جمعية الاتحاد|nesto|viva supermarket|aldi|lidl|rewe|edeka|tesco|بقالة|سوبر ماركت|supermarket|groceries|grocery|hypermarket"),
+        (1,"starbucks|tim hortons|costa coffee|dunkin|coffee|cafe|cafeteria|espresso|ستاربكس|تيم هورتنز|قهوة|مقهى|كوفي"),
+        (5,"adnoc|enoc|eppco|emarat petrol|shell station|petrol|gas station|tankstelle|ادنوك|اينوك|وقود|محطة بترول"),
+        (4,"restaurant|restaurants|food|burger|pizza|kfc|mcdonald|mcdonalds|subway restaurant|nandos|shawarma|bakery|مطعم|مطاعم|ماكدونالدز|كنتاكي|برجر|بيتزا|مخبز"),
+        (3,"db vertrieb|deutsche bahn|flixbus|uber|careem|rta|salik|dubai taxi|taxi|parking|park in|parkin|railway|bahn|emirates airlines|كريم|تاكسي|اوبر|سالك|مواقف"),
+        (7,"netflix|spotify|cinema|cinemas|disney plus|playstation|steam games|xbox|youtube premium|سينما|نتفلكس|سبوتيفاي"),
+        (6,"amazon|amzn|noon|mall|zara|ikea|namshi|shein|temu|aliexpress|primark|mediamarkt|امازون|نون|مول|ايكيا|شي ان|نمشي|لولو للتسوق")
+    ].map { pair in (pair.0,pair.1.components(separatedBy:"|").map(normalized)) }
+
+    static func index(_ merchant:String) -> Int {
+        let key = normalized(merchant)
+        if key == " lulu " || key == " لولو " { return 2 }
+        return rules.first { rule in rule.1.contains { key.contains($0) } }?.0 ?? 8
+    }
+}
+
 enum LedgerError: LocalizedError {
     case amount, currency, record, missing
     var errorDescription: String? {
@@ -185,6 +212,10 @@ actor Ledger {
             if rows[i].merchant == Expense.unknownMerchant { rows[i].merchant = row.merchant }
             rows[i].captureSource = .both
         } else {
+            if incoming.category.isEmpty, !name.isEmpty, row.merchant != Expense.unknownMerchant {
+                let choices = Set(rows.filter { $0.matchName == name && !$0.category.isEmpty }.map(\.category))
+                if choices.count == 1 { incoming.category = choices.first ?? "" }
+            }
             rows.insert(incoming, at: 0)
         }
         try store(rows)
@@ -315,7 +346,7 @@ struct SpendingChange {
     init?(month: Month, through limit: Int, items: [Expense], previous rows: [Expense], rates: Rates, code: String) {
         let prior = month.next(-1)
         let end = min(limit,month.count,prior.count)
-        guard end > 0, prior.year >= 1900 else { return nil }
+        guard end > 0, prior.year >= 1996 else { return nil }
         let currentRows = items.filter { $0.date >= month.key(1) && $0.date <= month.key(end) }
         let priorRows = rows.filter { $0.date >= prior.key(1) && $0.date <= prior.key(end) }
         guard !currentRows.isEmpty, let now = rates.total(currentRows,code),

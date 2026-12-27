@@ -6,6 +6,9 @@ struct StoreCheck {
         let path = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         defer { try? FileManager.default.removeItem(at: path) }
         let ledger = Ledger(file: path)
+        for (name, expected) in [("DB Vertrieb G DE",3),("أدنوك",5),("UBER *EATS",4),("Noon Food AE",4),("Amazon Fresh",2),("Café Nero",1),("Mallory",8),("Netflix",7),("Noon",6)] {
+            precondition(MerchantClassifier.index(name) == expected, name)
+        }
         try await checkBankAlerts()
         let empty = try await ledger.read()
         precondition(empty.isEmpty)
@@ -343,3 +346,4 @@ struct StoreCheck {
         precondition(ambiguous.count == 9 && ambiguous[0].captureSource == .bank)
     }
 }
+

@@ -38,8 +38,7 @@ struct Badge: View {
     let size: CGFloat
     var index: Int {
         if let n = categories.firstIndex(of: entry.category), n > 0 { return n }
-        let names = ["coffee|starbucks|cafe|قهوة|ستاربكس","lulu|carrefour|كارفور|لولو|supermarket","uber|careem|كريم|تاكسي|اوبر","food|talabat|مطعم|طلبات|burger|mcdonald","enoc|adnoc|اينوك|ادنوك","amazon|noon|mall|نون|مول","netflix|cinema|سينما|spotify"]
-        return (names.firstIndex { entry.merchant.range(of: $0, options: [.regularExpression,.caseInsensitive]) != nil } ?? 7) + 1
+        return MerchantClassifier.index(entry.merchant)
     }
     var body: some View {
         let i = index
@@ -84,25 +83,29 @@ struct Editor: View {
                                     .foregroundStyle(.white,ink).font(.caption).offset(x:3,y:3)
                             }
                         }.buttonStyle(.borderless).accessibilityLabel(tr(18))
-                        TextField(tr(23),text:$entry.merchant).focused($field,equals:.merchant)
+                        TextField(tr(23),text:$entry.merchant).font(.headline).focused($field,equals:.merchant)
                             .submitLabel(.next).onSubmit { field = .amount }
                     }
                     HStack {
                         Button { field = nil; picking = true } label: {
                             HStack(spacing:4) {
-                                Text(tr(22)+" ("+entry.currency+")")
+                                Text(entry.currency).font(.headline)
                                 Image(systemName:"chevron.down").font(.caption2)
                             }
                         }.buttonStyle(.borderless)
                         TextField("0.00",text:$amount).keyboardType(.decimalPad)
+                            .font(.system(size:36,weight:.semibold,design:.rounded)).minimumScaleFactor(0.55)
+                            .frame(minHeight:60)
                             .multilineTextAlignment(.trailing).focused($field,equals:.amount)
                             .accessibilityLabel(tr(22))
                     }
                 }
                 Section {
-                    DatePicker(tr(25),selection:$date)
+                    DatePicker(tr(25),selection:$date,in:Month.calendar.date(from:DateComponents(year:1996,month:1,day:1))!...)
                     Picker(tr(18),selection:$entry.category) {
-                        ForEach(categories.indices,id:\.self) { Text(tr(29+$0)).tag(categories[$0]) }
+                        ForEach(categories.indices,id:\.self) { i in
+                            Text(i == 0 ? tr(29)+" · "+tr(29+MerchantClassifier.index(entry.merchant)) : tr(29+i)).tag(categories[i])
+                        }
                     }
                     if entry.automatic { LabeledContent(tr(14),value:entry.captureLabel) }
                 }
@@ -163,7 +166,7 @@ struct Editor: View {
 }
 
 private var automationTitle: String {
-    languageCode == "ar" ? "Apple Pay وإشعارات البنك" : "Apple Pay & bank alerts"
+    languageCode == "ar" ? "التسجيل التلقائي" : "Apple Pay & bank alerts"
 }
 
 private extension Expense {
@@ -182,39 +185,21 @@ struct Guide: View {
     @Environment(\.dismiss) var dismiss
     var body: some View {
         List {
-            Section("Apple Pay") { Text(tr(41)) }
-            Section(languageCode == "ar" ? "إشعار البنك · iOS 27" : "Bank alert · iOS 27") {
-                if languageCode == "ar" {
-                    Text("احتفظ بأتمتة المحفظة. أضف أتمتة ثانية عند تلقي إشعار من تطبيق البنك فقط، مثل ADIB Mobile، واختر التشغيل فورًا.")
-                    Text("أضف «تسجيل مصروف تلقائي» ووسّع الإجراء. اترك حقول المحفظة فارغة واختر من متغيّر الإشعار الحقول التالية.")
-                    LabeledContent("تطبيق البنك",value:"تطبيق")
-                    LabeledContent("عنوان الإشعار",value:"العنوان الرئيسي")
-                    LabeledContent("نص الإشعار",value:"النص")
-                    Text("إذا جمعت المشغّلين، استخدم «إذا كان الإشعار يتضمن أي قيمة» للبنك، و«وإلا» للمحفظة. لا تفعّل أتمتة ثانية لنفس المصدر.")
-                    Text("نقرأ الإشعار على جهازك. نسجّل الشراء فقط إذا عرفنا اسم التاجر والمبلغ والعملة. نتجاهل الرصيد والإيداعات ونقارن العملية بعمليات المحفظة لتقليل التكرار.")
-                } else {
-                    Text("Keep the Wallet automation. Add a Run Immediately notification automation for your bank app only. Expand the same Sarf action and leave the Wallet fields blank.")
-                    Text("Map App, Title and Body from Notification to the three bank fields. For a combined automation use If Notification has any value, Otherwise Wallet. Avoid duplicate triggers.")
-                    Text("Processed on device. Bank notifications require a merchant, amount and currency. We ignore balances and deposits and check Wallet purchases for duplicates.")
+            Section {
+                Link(destination:URL(string:"https://www.icloud.com/shortcuts/38522d3d4eab46599d9db7b09294494b")!) {
+                    Label(languageCode == "ar" ? "تحميل اختصار صرفياتي" : "Get the Sarf shortcut", systemImage:"arrow.down.circle.fill")
                 }
+                Button {
+                    if let url = URL(string:"shortcuts://") { open(url) }
+                } label: {
+                    Label(languageCode == "ar" ? "فتح الاختصارات" : "Open Shortcuts",systemImage:"bolt.fill")
+                }
+            } footer: {
+                Text(languageCode == "ar" ? "أضف الاختصار، ثم افتح «التشغيل التلقائي». اختر بطاقة الدفع أو تطبيق البنك، وحدّد الاختصار واختر «تشغيل فورًا» إذا توفر." : "Add the shortcut. In Automation, choose your payment card or bank app, select the shortcut and choose Run Immediately if available.")
             }
-            Text("Sarf · تسجيل مصروف تلقائي").font(.footnote)
             NavigationLink(languageCode == "ar" ? "قوالب إشعارات البنك" : "Bank templates") {
                 AlertPreview()
             }
-            Section("WalletAmount") {
-                if languageCode == "ar" {
-                    Text("إذا ما وصلت العملة تلقائيًا، استخدم هالطريقة في نفس الأتمتة.")
-                    Text("١. قبل إجراء صرفياتي، أضف «تعيين متغير» وسمّه WalletAmount. اختر «المبلغ» من المعاملة.")
-                    Text("٢. في إجراء صرفياتي، اترك «مبلغ المحفظة مع عملته» فارغًا واربط «اسم التاجر» بالمعاملة.")
-                    Text("٣. وسّع الإجراء. من WalletAmount اختر Currency Amount اللي تحت Currency Code للقيمة، واختر Currency Code لرمز العملة.")
-                    Text("استخدم طريقة وحدة بس عشان ما تتكرر العملية.")
-                } else {
-                    Text("If currency is missing, set WalletAmount to Transaction → Amount before the Sarf action. Leave the combined amount empty and map Merchant directly.")
-                    Text("Expand the same action. From WalletAmount choose the lower Currency Amount for the number and Currency Code for the code. Use only one method.")
-                }
-            }
-            Button(tr(16)) { if let url = URL(string:"shortcuts://") { open(url) } }
         }.navigationTitle(automationTitle)
     }
 }
@@ -407,12 +392,8 @@ struct Preferences: View {
                         }
                     }
                     NavigationLink(automationTitle) { Guide() }
-                    NavigationLink { AlertPreview() } label: {
-                        Label(languageCode == "ar" ? "قوالب إشعارات البنك" : "Bank templates",
-                              systemImage:"bell.badge")
-                    }
                 }
-                Section {
+                DisclosureGroup(languageCode == "ar" ? "العرض والتقويم" : "Display & calendar") {
                     Picker(paperText(0),selection:$side) {
                         Text(paperText(1)).tag(true)
                         Text(paperText(2)).tag(false)
@@ -421,8 +402,6 @@ struct Preferences: View {
                         ForEach(1...7,id:\.self) { i in Text(weekdays[i-1]).tag(i) }
                     }
                     Toggle(paperText(4),isOn:$grid)
-                }
-                Section {
                     ForEach(0..<2,id:\.self) { i in
                         VStack(alignment:.leading,spacing:9) {
                             Text(periodText(i)).font(.subheadline.weight(.semibold))
@@ -459,7 +438,7 @@ var appLocale: Locale { Locale(identifier:languageCode) }
 func direction(_ id: String) -> LayoutDirection { ["ar","ur","fa"].contains(id) ? .rightToLeft : .leftToRight }
 func tr(_ index: Int) -> String { (translations[languageCode] ?? translations["en"]!)[index] }
 private let translations: [String:[String]] = [
-    "ar": "صرفياتي|الإعدادات|عملة العرض|اللغة|إعداد Apple Pay|اليوم|المصروفات|ما عندك مصروفات في هالفترة|الترتيب|الأحدث|الأعلى مبلغًا|الأقدم|الأقل مبلغًا|التاجر|المصدر|الكل|اختصارات|يدوي|التصنيف|مسح الفلاتر|إضافة مصروف|تم|المبلغ|اسم التاجر|التفاصيل|التاريخ والوقت|حذف الصرفية|حذف|حفظ|تلقائي|قهوة|بقالة|مواصلات|مطاعم|وقود|تسوق|ترفيه|اخرى|سعر الصرف غير متوفر|تعذر اكمال العملية|حاول مرة ثانية|في الاختصارات اختر تشغيل تلقائي ← معاملة ← البطاقة ← تشغيل فورا. اضف اجراء صرفياتي مرة وحدة واربط المبلغ والتاجر بالمعاملة. راجع العملة عقب اول دفعة.".components(separatedBy:"|"),
+    "ar": "صرفياتي|الإعدادات|عملة العرض|اللغة|إعداد Apple Pay|اليوم|المصروفات|ما سجّلت مصروفات في هالفترة|الترتيب|الأحدث|الأعلى مبلغًا|الأقدم|الأقل مبلغًا|التاجر|المصدر|الكل|اختصارات|يدوي|التصنيف|مسح الفلاتر|إضافة مصروف|تم|المبلغ|اسم التاجر|التفاصيل|التاريخ والوقت|حذف المصروف|حذف|حفظ|تلقائي|قهوة|بقالة|مواصلات|مطاعم|وقود|تسوق|ترفيه|اخرى|سعر الصرف غير متوفر|تعذر اكمال العملية|حاول مرة ثانية|في الاختصارات اختر تشغيل تلقائي ← معاملة ← البطاقة ← تشغيل فورا. اضف اجراء صرفياتي مرة وحدة واربط المبلغ والتاجر بالمعاملة. راجع العملة عقب اول دفعة.".components(separatedBy:"|"),
     "en": "My expenses|Settings|Currency|Language|Connect Apple Pay|Current month|Expenses|No expenses|Sort|Newest|Highest|Oldest|Lowest|Merchant|Source|All|Shortcuts|Manual|Category|Reset filters|New expense|Done|Amount|Merchant name|Details|Date and time|Delete expense|Delete|Save|Auto|Coffee|Groceries|Transport|Dining|Fuel|Shopping|Entertainment|Other|Rate unavailable|Operation failed|Retry|In Shortcuts select Automation → Transaction → card → Run Immediately. Add the Sarf action once and map Amount and Merchant. Check the currency after your first payment.".components(separatedBy:"|"),
     "zh": "我的开支|设置|货币|语言|连接 Apple Pay|本月|支出|暂无支出|排序|最新|金额最高|最早|金额最低|商家|来源|全部|快捷指令|手动|类别|重置筛选|新建支出|完成|金额|商家名称|详情|日期与时间|删除支出|删除|保存|自动|咖啡|食品杂货|交通|餐饮|燃油|购物|娱乐|其他|暂无汇率|操作失败|重试|快捷指令 → 自动化 → 交易 → 银行卡 → 立即运行。添加一次 Sarf 操作，关联金额和商家。首次付款后核对币种。".components(separatedBy:"|"),
     "hi": "मेरे खर्च|सेटिंग्स|मुद्रा|भाषा|Apple Pay जोड़ें|यह महीना|खर्च|कोई खर्च नहीं|क्रम|नए|सबसे अधिक|पुराने|सबसे कम|व्यापारी|स्रोत|सभी|शॉर्टकट|मैनुअल|श्रेणी|फ़िल्टर हटाएं|नया खर्च|हो गया|राशि|व्यापारी का नाम|विवरण|तारीख और समय|खर्च हटाएं|हटाएं|सहेजें|स्वचालित|कॉफ़ी|किराना|यात्रा|भोजन|ईंधन|खरीदारी|मनोरंजन|अन्य|दर उपलब्ध नहीं|असफल|फिर कोशिश करें|शॉर्टकट → ऑटोमेशन → लेनदेन → कार्ड → तुरंत चलाएं। Sarf क्रिया एक बार जोड़ें और राशि व व्यापारी जोड़ें। पहले भुगतान पर मुद्रा जांचें।".components(separatedBy:"|"),
@@ -545,7 +524,7 @@ func paperText(_ index: Int) -> String {
 }
 
 private let periods = [
-    "ar": "الشهر|الأسبوع|اليوم|الشهر الحالي|الأسبوع الحالي|آخر 30 يوم|آخر 7 أيام",
+    "ar": "الشهر|الأسبوع|اليوم|الشهر الحالي|الأسبوع الحالي|آخر 30 يومًا|آخر 7 أيام",
     "en": "Month|Week|Today|This month|This week|Last 30 days|Last 7 days",
     "zh": "月|周|今天|本月|本周|最近30天|最近7天",
     "hi": "महीना|सप्ताह|आज|इस महीने|इस सप्ताह|पिछले 30 दिन|पिछले 7 दिन",
