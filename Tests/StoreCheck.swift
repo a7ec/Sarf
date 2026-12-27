@@ -134,6 +134,64 @@ struct StoreCheck {
         precondition(alert("تم خصم مبلغ من حسابك الرصيد هو 99AED") == nil)
         precondition(alert("تم خصم 12AED و 13AED من حسابك") == nil)
         precondition(alert("سيتم خصم 12AED من حسابك") == nil)
+        precondition(alert("Paid EUR 1.000 at Market") == nil)
+        precondition(alert("Paid OMR 1.000 at Market")?.units == 1000)
+        let international: [(String,String,Int64)] = [
+            ("Kartenzahlung 13,50 EUR bei Markt. Kontostand 500 EUR", "EUR", 1350),
+            ("Paiement effectué 13,50 € chez Café. Solde disponible 300 €", "EUR", 1350),
+            ("Compra realizada US$12.50. Saldo disponible US$200", "USD", 1250),
+            ("Compra aprovada R$ 1.234,56. Saldo R$ 90", "BRL", 123456),
+            ("Pagamento effettuato 12,00 EUR presso Bar", "EUR", 1200),
+            ("Betaling geslaagd € 15,99", "EUR", 1599),
+            ("Płatność kartą 20 PLN", "PLN", 2000),
+            ("Ödeme yapıldı 250 ₺", "TRY", 25000),
+            ("Списано 100 ₽. Баланс 300 ₽", "RUB", 10000),
+            ("Pembayaran berhasil IDR 5000", "IDR", 500000),
+            ("Thanh toán thành công 15000 ₫", "VND", 15000),
+            ("支付成功 CNY 20.00 余额 CNY 25", "CNY", 2000),
+            ("カード利用 JPY 1200", "JPY", 1200),
+            ("결제 완료 ₩12,000", "KRW", 12000),
+            ("भुगतान सफल ₹१,२३,४५६.७८", "INR", 12345678),
+            ("ชำระเงินสำเร็จ ฿120", "THB", 12000),
+            ("Paid CHF 1’200.50", "CHF", 120050),
+            ("Paid HK$25", "HKD", 2500),
+            ("Paid CA$25", "CAD", 2500),
+            ("تم خصم 13.84AED من حسابك *000 الرصيد هو 0.00AED", "AED", 1384),
+        ]
+        for (text, code, units) in international {
+            let row = BankAlert.parse(app:"Example Bank", title:"", body:text)
+            precondition(row?.currency == code && row?.units == units, text)
+        }
+        for text in [
+            "Kartenzahlung abgelehnt EUR 25",
+            "Compra realizada USD 5 rechazada",
+            "支付成功 CNY 30 退款",
+            "결제 완료 ₩1000 취소",
+            "Paiement effectué 50 € refusé",
+            "Pagamento effettuato EUR 4 annullato",
+            "Paid $50",
+            "Paid ¥500",
+            "Paid $50 at Store AED 22",
+            "Списано 50 ₽ возврат",
+            "भुगतान सफल ₹५० रद्द",
+            "Compra aprovada R$ 30 cancelada",
+            "Betaling geslaagd €25 geweigerd",
+            "ชำระเงินสำเร็จ ฿10 คืนเงิน",
+            "Pembayaran berhasil IDR 1000 dibatalkan",
+            "Płatność kartą 100 PLN odrzucona",
+            "Ödeme yapıldı 300 ₺ iptal",
+            "Thanh toán thành công 100 ₫ thất bại",
+            "カード利用 JPY 1500 取消",
+        ] {
+            precondition(alert(text) == nil, text)
+        }
+        for (code, scale) in Expense.scales {
+            for money in [code + " 12", "12 " + code] {
+                let row = alert("Paid " + money + " at Market. Available balance " + code + " 500")
+                precondition(row?.currency == code && row?.units == 12 * scale && row?.merchant == "Market", code)
+                precondition(alert("Purchase declined " + money + " at Market") == nil, code)
+            }
+        }
         let arabic = alert("تم شراء بمبلغ ١٢٫٥٠ د.إ لدى المقهى، الرصيد ٣٠ درهم")
         precondition(arabic?.units == 1250 && arabic?.merchant == "المقهى")
         precondition(alert("تم خصم مبلغ ٢٥ درهم من بطاقتك لدى إينوك بتاريخ ٢٧/١٢")?.merchant == "إينوك")
