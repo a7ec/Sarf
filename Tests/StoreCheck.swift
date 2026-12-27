@@ -121,16 +121,26 @@ struct StoreCheck {
         func alert(_ text:String) -> Expense? {
             BankAlert.parse(app:"ADIB Mobile",title:"",body:text)
         }
-        let debit = BankAlert.parse(app:"Bank",title:"Transaction",
-                                    body:"تم خصم 24.50AED من حسابك *000 الرصيد هو 350.00AED")!
-        precondition(debit.units == 2450 && debit.currency == "AED" && debit.merchant == Expense.unknownMerchant)
-        precondition(alert("الرصيد المتاح ٥٠٠ درهم، تم خصم ٢٥ درهم من حسابك")?.units == 2500)
-        precondition(alert("Your account was debited AED 42.55. Avl Bal: AED 123.00")?.units == 4255)
+        let compact = alert("خصمAED18.32 من حساب 000* لدى Rail Shop G DE متبقي AED24.50")
+        precondition(compact?.merchant == "Rail Shop G DE" && compact?.units == 1832 && compact?.currency == "AED")
+        precondition(alert("خصمAED18.32 من حساب *000 لدى Rail Shop G\nDE متبقي AED24.50")?.merchant == "Rail Shop G DE")
+        let star = alert("خصمAED456.12 من حساب *000 لدى SHOP* AE متبقي AED15.50")
+        precondition(star?.merchant == "SHOP* AE" && star?.units == 45612)
+        for text in ["تم خصم 24.50AED من حسابك *000 الرصيد هو 350.00AED",
+                     "خصمAED18.32 من حساب 000* متبقي AED24.50",
+                     "خصمAED18.32 من حساب *000 لدى متبقي AED24.50",
+                     "إيداع 600.00AED في حسابك *000 الرصيد هو 15.50AED",
+                     "خصمAED18.32 من حساب *000 في دبي متبقي AED24.50", "إيداع 600AED لدى Shop", "Paid AED 5 at Unknown merchant",
+                     "Paid AED 5 at N/A", "تم خصم 10AED لدى متجر غير محدد"] {
+            precondition(alert(text) == nil, text)
+        }
+        precondition(alert("الرصيد المتاح ٥٠٠ درهم، تم خصم ٢٥ درهم من حسابك لدى المقهى")?.units == 2500)
+        precondition(alert("Your account was debited AED 42.55 at Cafe. Avl Bal: AED 123.00")?.units == 4255)
         precondition(alert("Available balance: SAR 400. Card purchase 20 SAR at Store")?.merchant == "Store")
         precondition(alert("تم الدفع ١٢٫٥٠ ر.س لدى المتجر")?.currency == "SAR")
         precondition(alert("Purchase EUR 1.234,56 at Market")?.units == 123456)
         precondition(alert("Purchase AED 1,25 at Shop")?.units == 125)
-        precondition(alert("تم خصم ٤٫٢٥٠ د.ك من حسابك")?.units == 4250)
+        precondition(alert("تم خصم ٤٫٢٥٠ د.ك من حسابك لدى المقهى")?.units == 4250)
         precondition(alert("تم خصم مبلغ من حسابك الرصيد هو 99AED") == nil)
         precondition(alert("تم خصم 12AED و 13AED من حسابك") == nil)
         precondition(alert("سيتم خصم 12AED من حسابك") == nil)
@@ -174,9 +184,10 @@ struct StoreCheck {
             ("Paid Rp 12. balance: IDR 500", "declined", "IDR"),
         ]
         for (text, rejection, code) in localizedAlerts {
-            let item = alert(text)
+            precondition(alert(text) == nil, text)
+            let item = alert(text + "; Merchant: Market")
             precondition(item?.currency == code && item?.units == 12 * Expense.scales[code]!, text)
-            precondition(alert(text + " " + rejection) == nil, text)
+            precondition(alert(text + "; Merchant: Market " + rejection) == nil, text)
         }
         let international: [(String,String,Int64)] = [
             ("Kartenzahlung 13,50 EUR bei Markt. Kontostand 500 EUR", "EUR", 1350),
@@ -201,7 +212,7 @@ struct StoreCheck {
             ("تم خصم 13.84AED من حسابك *000 الرصيد هو 0.00AED", "AED", 1384),
         ]
         for (text, code, units) in international {
-            let row = BankAlert.parse(app:"Example Bank", title:"", body:text)
+            let row = BankAlert.parse(app:"Example Bank", title:"", body:text + "; Merchant: Market")
             precondition(row?.currency == code && row?.units == units, text)
         }
         for text in [
@@ -225,7 +236,7 @@ struct StoreCheck {
             "Thanh toán thành công 100 ₫ thất bại",
             "カード利用 JPY 1500 取消",
         ] {
-            precondition(alert(text) == nil, text)
+            precondition(alert(text + "; Merchant: Market") == nil, text)
         }
         for (code, scale) in Expense.scales {
             for money in [code + " 12", "12 " + code] {
@@ -273,19 +284,19 @@ struct StoreCheck {
         try await ledger.capture(another(item),source:.bank,at:now.addingTimeInterval(121))
         let distinct = try await ledger.read()
         precondition(distinct.count == 5)
-        let shop = try Expense.captured(amount:24.50,merchant:"Shop",code:"AED",now:now)
-        try await ledger.capture(debit,source:.bank,at:now)
-        try await ledger.capture(shop,source:.wallet,at:now.addingTimeInterval(12))
+        let unnamed = try Expense.captured(amount:24.50,merchant:nil,code:"AED",now:now)
+        try await ledger.capture(unnamed,source:.bank,at:now)
+        let unchanged = try await ledger.read()
+        precondition(unchanged.count == distinct.count)
+        let named = try Expense.captured(amount:24.50,merchant:"Shop",code:"AED",now:now)
+        try await ledger.capture(unnamed,source:.wallet,at:now)
+        try await ledger.capture(named,source:.bank,at:now.addingTimeInterval(12))
         let enriched = try await ledger.read()
         precondition(enriched.count == 6 && enriched[0].merchant == "Shop" && enriched[0].captureSource == .both)
-        try await ledger.capture(another(shop),source:.wallet,at:now)
-        try await ledger.capture(another(debit),source:.bank,at:now)
-        let reversedPair = try await ledger.read()
-        precondition(reversedPair.count == 7 && reversedPair[0].merchant == "Shop")
-        try await ledger.capture(another(shop),source:.wallet,at:now)
-        try await ledger.capture(another(shop),source:.wallet,at:now)
-        try await ledger.capture(another(debit),source:.bank,at:now)
+        try await ledger.capture(another(unnamed),source:.wallet,at:now)
+        try await ledger.capture(another(unnamed),source:.wallet,at:now)
+        try await ledger.capture(another(named),source:.bank,at:now)
         let ambiguous = try await ledger.read()
-        precondition(ambiguous.count == 10 && ambiguous[0].captureSource == .bank)
+        precondition(ambiguous.count == 9 && ambiguous[0].captureSource == .bank)
     }
 }

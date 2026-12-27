@@ -152,6 +152,7 @@ actor Ledger {
 
     // Pair each event at most once, even when two equal purchases arrive close together.
     func capture(_ row: Expense, source: CaptureSource = .wallet, at now: Date = Date()) throws {
+        if source == .bank && !BankAlert.hasMerchant(row.merchant) { return }
         var incoming = row
         incoming.captureSource = source
         incoming.receivedAt = now
@@ -344,13 +345,13 @@ enum CaptureSource: String, Codable, Sendable {
 
 enum BankAlert {
     private static let blocked = #"(?i)\b(?:otp|pin|decline|will be|requested|preauth|pre-authorized|fee|fees|cash withdrawal|repayment|reminder|do not share|passcode|discount|win|earn|save|promo|promotion|eligible|minimum|approve|confirm|dispute|code|cvv|password|verification|verify|one[ -]?time|declined|rejected|failed|unsuccessful|denied|cancelled|canceled|pending|request|attempt|reversal|reversed|refund\w*|credited|deposit|withdrawal|transfer|cashback|reward\w*|offer\w*|due|scheduled|authori[sz]ation|not|never)\b|سيتم|قيد التنفيذ|طلب دفع|لم ينجح|غير ناجح|غير مصرح|استعادة|تم إضافة|تم اضافة|وارد|رسوم|رمز|كلمة (?:المرور|السر)|تحقق|تأكيد|تأكيدية|تفعيل|مرفوض|رفض|ملغ|إلغاء|الغاء|لم تتم|لم يتم|فشل|استرداد|استرجاع|إرجاع|إيداع|ايداع|تحويل|سحب|معلق|احصل|اربح|خصم يصل|عرض خاص|مكافأة|مستحق|\b(?:declin\w*|refus\w*|rejet\w*|abgelehnt|storniert|erstattung|gutschrift|vorgemerkt|abgebrochen|fehlgeschlagen|annul\w*|rembours\w*|échoué|crédité|en attente|rechaz\w*|deneg\w*|pendiente|reembolso|devolución|cancelad\w*|estorn\w*|negad\w*|recusad\w*|rifiutat\w*|annullat\w*|rimborso|geweigerd|terugbetaling|odrzucon\w*|zwrot|reddedildi|başarısız|iptal|iade|beklemede|gagal|ditolak|dibatalkan|pengembalian|отказ\w*|отклон\w*|возврат|отмена|зачисление|verification|declinado|fraud|suspicious|attempted|unsuccessful|reversal|cash advance|chargeback|nekades|avvist|afvist|hylätty|zamítnuta|zamietnutá|elutasítva|respinsă|απορρίφθηκε|відхилено|отказано|odbijeno|ditolak|imekataliwa|বাতিল|مسترد|अस्वीकृत|geweier|återbetalning|refusjon|tilbagebetaling|palautus|vrácení|vrátenie|visszatérítés|rambursare|επιστροφή|повернення|възстановяване|povrat|bayaran balik|rejesho|ফেরত|واپسی|फिर्ता|terugbetaling|passwort|kennwort|tan|código|codice|şifre|пароль|код|senha|mot de passe|trả lại|thất bại|hoàn tiền)\b|退款|退回|取消|拒绝|拒絕|失败|失敗|認証|验证码|驗證碼|返金|利用不可|취소|거절|실패|환불|인증|असफल|विफल|अस्वीकृत|रद्द|रिफंड|ไม่สำเร็จ|ยกเลิก|คืนเงิน|رمز المرور|لم يكتمل|لا تشارك"#
-    private static let purchase = #"(?i)\b(?:purchase|purchased|amount deducted|deducted|debit transaction|card payment|payment made|payment of|spent|paid|debited|charged|pos|payment successful|successful (?:card )?(?:payment|transaction)|card (?:was )?used|used (?:for|at))\b|شراء|مشتريات|خصم مبلغ|عملية خصم|خصم من|تمت عملية دفع|مدفوعات|تم (?:ال)?(?:دفع|خصم|سداد|استخدام)|دفعت|خصمت|عملية دفع"#
+    private static let purchase = #"(?i)\b(?:purchase|purchased|amount deducted|deducted|debit transaction|card payment|payment made|payment of|spent|paid|debited|charged|pos|payment successful|successful (?:card )?(?:payment|transaction)|card (?:was )?used|used (?:for|at))\b|(?:^|\s)خصم\s+(?=(?:[a-z]{3}\s*)?\d)|شراء|مشتريات|خصم مبلغ|عملية خصم|خصم من|تمت عملية دفع|مدفوعات|تم (?:ال)?(?:دفع|خصم|سداد|استخدام)|دفعت|خصمت|عملية دفع"#
     // Anchor to the individual amount, not the end of the notification.
-    private static let balance = #"(?i)(?:\b(?:(?:saldo|zůstatek|zostatok|egyenleg|sold disponibil|υπόλοιπο|залишок|наличност|stanje|baki|salio|ব্যালেন্স|بقایا|मौज्दात|balans|solde disponible|solde|saldo disponible|saldo disponível|saldo restante|saldo disponibile|saldo|kontostand|verfügbar|guthaben|bakiye|kalan bakiye|остаток|баланс|số dư|dostępne środki)|(?:available|remaining|current|new|avail\.?)\s*(?:balance|bal|limit|credit|funds|amount)|balance|bal|remaining limit|credit limit|outstanding|avl\.?\s*bal|available)|余额|餘額|残高|잔액|शेष राशि|ยอดคงเหลือ|(?:ال)?رصيد(?:ك|كم)?(?:\s+(?:المتاح|الحالي|الجديد|المتبقي|المتوفر|المتاح لك))?|المتبقي|المبلغ المتاح|الحد المتاح|حد البطاقة|المتاح)(?:\s+(?:هو|الآن|الان|is|of|now|after transaction))?[\s.:：=\-–،]*$"#
+    private static let balance = #"(?i)(?:\b(?:(?:saldo|zůstatek|zostatok|egyenleg|sold disponibil|υπόλοιπο|залишок|наличност|stanje|baki|salio|ব্যালেন্স|بقایا|मौज्दात|balans|solde disponible|solde|saldo disponible|saldo disponível|saldo restante|saldo disponibile|saldo|kontostand|verfügbar|guthaben|bakiye|kalan bakiye|остаток|баланс|số dư|dostępne środki)|(?:available|remaining|current|new|avail\.?)\s*(?:balance|bal|limit|credit|funds|amount)|balance|bal|remaining limit|credit limit|outstanding|avl\.?\s*bal|available)|余额|餘額|残高|잔액|शेष राशि|ยอดคงเหลือ|(?:ال)?رصيد(?:ك|كم)?(?:\s+(?:المتاح|الحالي|الجديد|المتبقي|المتوفر|المتاح لك))?|(?:ال)?متبقي|المبلغ المتاح|الحد المتاح|حد البطاقة|المتاح)(?:\s+(?:هو|الآن|الان|is|of|now|after transaction))?[\s.:：=\-–،]*$"#
     private static let completed = #"(?i)\b(?:debited|deducted|charged|spent|paid|purchase successful|successful purchase|payment successful|successful payment|purchase of|debit transaction|card purchase|card payment|pos purchase)\b|تم(?:ت)?\s+(?:عملية\s+)?(?:ال)?(?:خصم|سداد|شراء|دفع)|خصم مبلغ|عملية خصم|خصمت|دفعت|عملية شراء|\b(?:kortköp|kortkjøp|kortkøb|korttimaksu|platba kartou|kártyás vásárlás|plată cu cardul|πληρωμή με κάρτα|оплата карткою|плащане с карта|plaćanje karticom|bayaran berjaya|malipo yamefanikiwa|পেমেন্ট সফল|ادائیگی کامیاب|भुक्तानी सफल|betaling suksesvol|kartenzahlung|abgebucht|bezahlt|zahlung erfolgt|paiement effectué|paiement par carte|achat par carte|débité|compra realizada|compra aprobada|pago realizado|pago aprobado|pagamento efetuado|compra aprovada|acquisto effettuato|pagamento effettuato|addebitato|betaling geslaagd|betaald|afgeschreven|płatność kartą|zapłacono|ödeme yapıldı|harcama yapıldı|оплата картой|покупка|списано|pembayaran berhasil|transaksi berhasil|thanh toán thành công)\b|消费成功|支付成功|消費成功|決済完了|ご利用金額|カード利用|승인완료|결제 완료|결제되었습니다|भुगतान सफल|डेबिट किया गया|ชำระเงินสำเร็จ"#
     private static let codes = Expense.scales.keys.sorted().joined(separator:"|")
     private static let moneyPattern = #"(?i)(?<![\p{L}\d])(\#(codes)|د\.?\s?[إا]\.?|درهم(?: إماراتي)?|ر\.?\s?س\.?|ريال سعودي|د\.?\s?ك\.?|دينار كويتي|د\.?\s?ب\.?|ر\.?\s?ق\.?|ر\.?\s?ع\.?|ج\.\s?م\.?|د\.\s?[أعمت]\.?|Kč|Ft|zł|RM|KSh|৳|₦|GH₵|₸|₾|₼|֏|NT\$|MX\$|₡|₲|Rp|US\$|CA\$|AU\$|HK\$|NZ\$|SG\$|R\$|₹|₺|₩|₽|₫|฿|₱|₴|€|£)\s*((?:[0-9]{1,2}(?:,[0-9]{2})+,[0-9]{3}(?:\.[0-9]{1,2})?|[0-9]{1,3}(?:[ '’\u00A0\u202F][0-9]{3})+(?:[.,][0-9]{1,3})?|[0-9]{1,3}(?:,[0-9]{3})+(?:\.[0-9]{1,3})?|[0-9]{1,3}(?:\.[0-9]{3})+,[0-9]{1,2}|[0-9]+(?:\.[0-9]{1,3}|,[0-9]{1,2})?))(?![0-9]|[.,][0-9])|(?<![0-9.,*•xX])((?:[0-9]{1,2}(?:,[0-9]{2})+,[0-9]{3}(?:\.[0-9]{1,2})?|[0-9]{1,3}(?:[ '’\u00A0\u202F][0-9]{3})+(?:[.,][0-9]{1,3})?|[0-9]{1,3}(?:,[0-9]{3})+(?:\.[0-9]{1,3})?|[0-9]{1,3}(?:\.[0-9]{3})+,[0-9]{1,2}|[0-9]+(?:\.[0-9]{1,3}|,[0-9]{1,2})?))\s*(\#(codes)|د\.?\s?[إا]\.?|درهم(?: إماراتي)?|ر\.?\s?س\.?|ريال سعودي|د\.?\s?ك\.?|دينار كويتي|د\.?\s?ب\.?|ر\.?\s?ق\.?|ر\.?\s?ع\.?|ج\.\s?م\.?|د\.\s?[أعمت]\.?|Kč|Ft|zł|RM|KSh|৳|₦|GH₵|₸|₾|₼|֏|NT\$|MX\$|₡|₲|Rp|US\$|CA\$|AU\$|HK\$|NZ\$|SG\$|R\$|₹|₺|₩|₽|₫|฿|₱|₴|€|£)(?!\p{L})"#
-    private static let shop = #"(?i)(?:^|[\s,،;])(?:at|to|from|merchant name|merchant|store|bei|chez|presso|işyeri|establecimiento|comercio|estabelecimento|comerciante|marchand|geschäft|商户|商家|店舗|가맹점|المتجر|المستفيد|نقاط البيع لدى|لدى|عند|من|التاجر|اسم التاجر|في)(?:\s*[:：-]\s*|\s+)([^,،;|:\n]{1,100}?)(?=\s+(?:at|لدى|عند|يوم|am|um|le|el|em|il|on|using|via|with|for|by|card|dated|date|ref|in|بتاريخ|بمبلغ|عبر|باستخدام|بواسطة|رقم|على|في|من)\b|[,،;|:\n]|$)"#
+    private static let shop = #"(?i)(?:^|[\s,،;])(?:at|to|merchant name|merchant|store|bei|chez|presso|işyeri|establecimiento|comercio|estabelecimento|comerciante|marchand|geschäft|商户|商家|店舗|가맹점|المتجر|المستفيد|نقاط البيع لدى|لدى|عند|التاجر|اسم التاجر)(?:\s*[:：-]\s*|\s+)([^,،;|:\n]{1,100}?)(?=\s+(?:at|لدى|عند|يوم|am|um|le|el|em|il|on|using|via|with|for|by|card|dated|date|ref|in|بتاريخ|بمبلغ|عبر|باستخدام|بواسطة|رقم|على|في|من)\b|[,،;|:\n]|$)"#
     private static let privateData = #"(?i)\d(?:[ -]?\d){3}|[*xX•]{2}|https?://|@|\b(?:konto|karte|tarjeta|carte|cartão|conta|cuenta|compte|saldo|acct|balance|available|bal|card|account|ending|debit|credit|visa|mastercard|iban|apple pay|your|purchase|payment|used)\b|a/c|رصيد|المتاح|بطاق|حساب|المنتهي|عملية"#
 
     private static let aliases = [
@@ -366,6 +367,14 @@ enum BankAlert {
         "رس":"SAR","ريالسعودي":"SAR","دك":"KWD","ديناركويتي":"KWD",
         "دب":"BHD","رق":"QAR","رع":"OMR","€":"EUR","£":"GBP"
     ]
+
+    static func hasMerchant(_ raw: String) -> Bool {
+        let name = raw.trimmingCharacters(in:.whitespacesAndNewlines)
+        guard name.rangeOfCharacter(from:.letters) != nil,
+              name.range(of:privateData,options:.regularExpression) == nil else { return false }
+        let placeholder = #"(?i)^(?:unknown(?: (?:merchant|store))?|(?:merchant|store) (?:unknown|unavailable)|غير معروف|الصراف الآلي|online|pos|atm|not (?:available|provided|specified)|n/?a|null|none|merchant|unavailable|(?:التاجر |تاجر |متجر |المتجر )?(?:غير (?:محدد|معروف|متوفر|متاح)|مجهول)|لا يوجد|متبقي|المتبقي|لدى|عند|من|في)$"#
+        return name.range(of:placeholder,options:.regularExpression) == nil
+    }
 
     private static let amountMatcher = try? NSRegularExpression(pattern:moneyPattern)
     private static let shopMatcher = try? NSRegularExpression(pattern:shop)
@@ -383,6 +392,12 @@ enum BankAlert {
         }.joined()
         text = text.replacingOccurrences(of:"٫",with:".").replacingOccurrences(of:"٬",with:",")
             .replacingOccurrences(of:#"[\u200E\u200F\u061C\u202A-\u202E\u2066-\u2069]"#,with:"",options:.regularExpression)
+        // A bank can concatenate the debit verb and the amount, e.g. خصمAED.
+        text = text.replacingOccurrences(of:#"(?i)(?<!\p{L})خصم(?=[a-z]{3}\s*\d|\d)"#,
+                                         with:"خصم ",options:.regularExpression)
+        // A wrapped country suffix can appear on the next line before the balance.
+        text = text.replacingOccurrences(of:#"\R\s*([A-Z]{2})(?=\s+(?:ال)?متبقي)"#,
+                                         with:" $1",options:.regularExpression)
         guard text.range(of:blocked,options:.regularExpression) == nil else { return nil }
 
         guard text.range(of:purchase,options:.regularExpression) != nil || text.range(of:completed,options:.regularExpression) != nil,
@@ -433,11 +448,9 @@ enum BankAlert {
         for match in shops.matches(in:masked as String,range:NSRange(location:0,length:masked.length)).reversed() {
             let name = masked.substring(with:match.range(at:1))
                 .trimmingCharacters(in:CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn:".-")))
-            guard name.rangeOfCharacter(from:.letters) != nil,
-                  name.range(of:privateData,options:.regularExpression) == nil else { continue }
+            guard hasMerchant(name) else { continue }
             return try? Expense.captured(amount:amount,merchant:name,code:code,now:now)
         }
-        guard text.range(of:completed,options:.regularExpression) != nil else { return nil }
-        return try? Expense.captured(amount:amount,merchant:nil,code:code,now:now)
+        return nil
     }
 }
