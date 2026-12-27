@@ -239,7 +239,7 @@ private struct AlertPreview: View {
         sample = ""; seller = ""; amount = ""; code = ""
         saved = true
     }
-    private var inputs:some View {
+    @ViewBuilder private var inputs:some View {
         Section {
             TextField(arabic ? "اسم تطبيق البنك كما يظهر في الإشعار" : "Exact bank app name",text:$app)
             TextField(arabic ? "الصق نص إشعار شراء بدون العنوان" : "Paste the purchase body without the title",text:$sample,axis:.vertical)
