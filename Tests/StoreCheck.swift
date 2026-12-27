@@ -121,6 +121,19 @@ struct StoreCheck {
         func alert(_ text:String) -> Expense? {
             BankAlert.parse(app:"ADIB Mobile",title:"",body:text)
         }
+        let debit = BankAlert.parse(app:"Bank",title:"Transaction",
+                                    body:"تم خصم 24.50AED من حسابك *000 الرصيد هو 350.00AED")!
+        precondition(debit.units == 2450 && debit.currency == "AED" && debit.merchant == Expense.unknownMerchant)
+        precondition(alert("الرصيد المتاح ٥٠٠ درهم، تم خصم ٢٥ درهم من حسابك")?.units == 2500)
+        precondition(alert("Your account was debited AED 42.55. Avl Bal: AED 123.00")?.units == 4255)
+        precondition(alert("Available balance: SAR 400. Card purchase 20 SAR at Store")?.merchant == "Store")
+        precondition(alert("تم الدفع ١٢٫٥٠ ر.س لدى المتجر")?.currency == "SAR")
+        precondition(alert("Purchase EUR 1.234,56 at Market")?.units == 123456)
+        precondition(alert("Purchase AED 1,25 at Shop")?.units == 125)
+        precondition(alert("تم خصم ٤٫٢٥٠ د.ك من حسابك")?.units == 4250)
+        precondition(alert("تم خصم مبلغ من حسابك الرصيد هو 99AED") == nil)
+        precondition(alert("تم خصم 12AED و 13AED من حسابك") == nil)
+        precondition(alert("سيتم خصم 12AED من حسابك") == nil)
         let arabic = alert("تم شراء بمبلغ ١٢٫٥٠ د.إ لدى المقهى، الرصيد ٣٠ درهم")
         precondition(arabic?.units == 1250 && arabic?.merchant == "المقهى")
         precondition(alert("تم خصم مبلغ ٢٥ درهم من بطاقتك لدى إينوك بتاريخ ٢٧/١٢")?.merchant == "إينوك")
@@ -129,7 +142,7 @@ struct StoreCheck {
         for text in ["OTP for purchase AED 99 at Shop","رمز التحقق لشراء ٥ درهم لدى متجر",
                      "Purchase declined AED 2 at Shop","Refund for purchase AED 1 at Shop",
                      "Purchase AED 1 USD 2 at Shop","Purchase at Shop. Available balance AED 55",
-                     "Purchase AED 22 at card ending 1111","Paid 20 at Shop","Purchase AED 1,25 at Shop",
+                     "Purchase AED 22 at card ending 1111","Paid 20 at Shop","Purchase AED 1,2,5 at Shop",
                      "تم رفض عملية شراء ٥ درهم لدى متجر","Purchase AED 99 at Shop 123456"] {
             precondition(alert(text) == nil)
         }
@@ -160,5 +173,19 @@ struct StoreCheck {
         try await ledger.capture(another(item),source:.bank,at:now.addingTimeInterval(121))
         let distinct = try await ledger.read()
         precondition(distinct.count == 5)
+        let shop = try Expense.captured(amount:24.50,merchant:"Shop",code:"AED",now:now)
+        try await ledger.capture(debit,source:.bank,at:now)
+        try await ledger.capture(shop,source:.wallet,at:now.addingTimeInterval(12))
+        let enriched = try await ledger.read()
+        precondition(enriched.count == 6 && enriched[0].merchant == "Shop" && enriched[0].captureSource == .both)
+        try await ledger.capture(another(shop),source:.wallet,at:now)
+        try await ledger.capture(another(debit),source:.bank,at:now)
+        let reversedPair = try await ledger.read()
+        precondition(reversedPair.count == 7 && reversedPair[0].merchant == "Shop")
+        try await ledger.capture(another(shop),source:.wallet,at:now)
+        try await ledger.capture(another(shop),source:.wallet,at:now)
+        try await ledger.capture(another(debit),source:.bank,at:now)
+        let ambiguous = try await ledger.read()
+        precondition(ambiguous.count == 10 && ambiguous[0].captureSource == .bank)
     }
 }

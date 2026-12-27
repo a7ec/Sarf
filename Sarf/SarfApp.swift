@@ -190,11 +190,11 @@ struct Guide: View {
                     LabeledContent("عنوان الإشعار",value:"العنوان الرئيسي")
                     LabeledContent("نص الإشعار",value:"النص")
                     Text("إذا جمعت المشغّلين، استخدم «إذا كان الإشعار يتضمن أي قيمة» للبنك، و«وإلا» للمحفظة. لا تفعّل أتمتة ثانية لنفس المصدر.")
-                    Text("تتم القراءة على جهازك. نحتاج مبلغًا وعملة وتاجرًا واضحين. نطابق المصدرين خلال دقيقتين، فراجع أول عملية للتأكد من تطابق اسم التاجر.")
+                    Text("تتم القراءة على جهازك. نستبعد الرصيد ونحتاج مبلغًا وعملة واضحين. إذا ما وصل اسم التاجر، نعرض «متجر غير محدد». نطابق المبلغ والعملة مع المحفظة خلال دقيقتين إذا تطابق الاسم، أو خلال ٣٠ ثانية إذا غاب الاسم وكان فيه تطابق واحد. راجع أول عملية.")
                 } else {
                     Text("Keep the Wallet automation. Add a Run Immediately notification automation for your bank app only. Expand the same Sarf action and leave the Wallet fields blank.")
                     Text("Map App, Title and Body from Notification to the three bank fields. For a combined automation use If Notification has any value, Otherwise Wallet. Avoid duplicate triggers.")
-                    Text("Processed on device. A clear purchase, amount, currency and merchant are required. Matching purchases from both sources are paired within two minutes. Check the first purchase.")
+                    Text("Processed on device. We exclude balances and require a clear debit amount and currency. Matching merchants are paired within two minutes. Without a merchant, only a single match within 30 seconds is paired. Check the first purchase.")
                 }
             }
             Text("Sarf · سجل صرفية بعملة المعاملة").font(.footnote)
@@ -230,13 +230,16 @@ private struct AlertPreview: View {
                 Button(arabic ? "جرّب مثال" : "Try an example") {
                     sample = arabic ? "تم شراء بمبلغ ١٢٫٥٠ د.إ لدى المقهى، الرصيد ٣٠ درهم" : "Purchase AED 12.50 at Cafe. Available balance AED 30"
                 }
+                Button(arabic ? "مثال خصم بدون اسم تاجر" : "Try a debit without a merchant") {
+                    sample = arabic ? "تم خصم 24.50AED من حسابك الرصيد هو 350.00AED" : "Your account was debited AED 24.50. Available balance AED 350.00"
+                }
             } footer: {
                 Text(arabic ? "المعاينة محلية ولا تسجّل مصروف. احذف أي بيانات شخصية أو أرقام بطاقات قبل اللصق." : "Local preview only. Remove personal and card details before pasting.")
             }
             if !sample.isEmpty {
                 Section {
                     if let row = BankAlert.parse(app:"Preview",title:"",body:sample) {
-                        LabeledContent(tr(13),value:row.merchant)
+                        LabeledContent(tr(13),value:row.merchant == Expense.unknownMerchant && !arabic ? "Unknown merchant" : row.merchant)
                         LabeledContent(tr(22),value:row.price)
                     } else {
                         Text(arabic ? "ما قدرنا نحدد عملية شراء واضحة. هالإشعار ما بينسجّل." : "No clear purchase detected. This alert would be skipped.")
