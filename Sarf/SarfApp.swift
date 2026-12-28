@@ -424,13 +424,21 @@ struct Preferences: View {
     }
     @AppStorage("grid") var grid = false
     @AppStorage("language") var language = "ar"
-    @Environment(\.dismiss) var dismiss
     @AppStorage("rollingWeek") var rollingWeek = false
     @AppStorage("rollingMonth") var rollingMonth = false
     @State private var choosing = false
     var body: some View {
         NavigationStack {
             List {
+                Section {
+                    Picker(language == "ar" ? "المظهر" : "Appearance",selection:$appearance) {
+                        Text(language == "ar" ? "حسب الجهاز" : "System").tag(Appearance.system)
+                        Text(language == "ar" ? "عادي" : "Light").tag(Appearance.light)
+                        Text(language == "ar" ? "داكن" : "Dark").tag(Appearance.dark)
+                    }.pickerStyle(.segmented)
+                } header: {
+                    Text(language == "ar" ? "المظهر" : "Appearance")
+                }
                 Section {
                     Button { choosing = true } label: { LabeledContent(tr(2),value:currency) }
                     Picker(tr(3),selection:$language) {
@@ -441,11 +449,6 @@ struct Preferences: View {
                     NavigationLink(automationTitle) { Guide() }
                 }
                 DisclosureGroup(languageCode == "ar" ? "العرض والتقويم" : "Display & calendar") {
-                    Picker(language == "ar" ? "المظهر" : "Appearance",selection:$appearance) {
-                        Text(language == "ar" ? "حسب الجهاز" : "System").tag(Appearance.system)
-                        Text(language == "ar" ? "فاتح" : "Light").tag(Appearance.light)
-                        Text(language == "ar" ? "داكن" : "Dark").tag(Appearance.dark)
-                    }
                     Picker(paperText(0),selection:$side) {
                         Text(paperText(1)).tag(true)
                         Text(paperText(2)).tag(false)
@@ -476,10 +479,9 @@ struct Preferences: View {
                             .environment(\.layoutDirection,.leftToRight)
                     }
                 }.font(.footnote).foregroundStyle(.secondary)
-            }.scrollContentBackground(.hidden).background(parchment).navigationBarTitleDisplayMode(.inline).navigationTitle(tr(1)).toolbar { Button(tr(21)) { dismiss() } }
+            }.scrollContentBackground(.hidden).background(parchment).navigationBarTitleDisplayMode(.inline).navigationTitle(tr(1))
                 .sheet(isPresented:$choosing) { CurrencyList(code:$currency) }
         }.tint(ink).environment(\.locale,Locale(identifier:language)).environment(\.layoutDirection,direction(language))
-            .preferredColorScheme(appearance.scheme)
             .onAppear { if language == "fa" { language = "ar" } }
     }
 }
