@@ -82,8 +82,9 @@ struct CalendarScreen: View {
                         ScrollView {
                             summary(width)
                             book(width,compact:true)
-                            transactions(width).frame(height:max(340,geo.size.height*0.65))
+                            transactions(width,compact:true).frame(height:max(270,geo.size.height*0.55))
                         }
+                        expenseActions.padding(.vertical,4)
                     } else {
                         summary(width)
                         book(width).zIndex(1)
@@ -184,17 +185,13 @@ struct CalendarScreen: View {
                     toolIcon(overview ? "chevron.left" : "gearshape")
                 }.accessibilityLabel(overview ? tr(0) : tr(1))
                 Spacer()
-                if !overview {
-                    Button { showStatistics() } label: { toolIcon("chart.bar") }
-                        .accessibilityLabel(statLabel(0))
-                }
             }.disabled(old != nil)
         }.frame(height:48).background(paper)
     }
     private func toolIcon(_ name:String) -> some View {
         Image(systemName:name).font(.system(size:17,weight:.medium))
-            .frame(width:38,height:38).background(.white,in:Circle())
-            .overlay(Circle().stroke(.black.opacity(0.06),lineWidth:0.6))
+            .frame(width:38,height:38).background(sheetPaper,in:Circle())
+            .overlay(Circle().stroke(ink.opacity(0.06),lineWidth:0.6))
             .shadow(color:.black.opacity(0.07),radius:4,y:2)
             .frame(width:44,height:44).contentShape(Rectangle())
     }
@@ -221,7 +218,7 @@ struct CalendarScreen: View {
                 Image(systemName:icon).font(.system(size:16,weight:.medium))
                 Text(title).font(.caption.weight(.semibold)).lineLimit(1).minimumScaleFactor(0.6)
             }.frame(maxWidth:.infinity,minHeight:52)
-                .foregroundStyle(ink)
+                .foregroundStyle(active ? Color.black : ink)
                 .background(active ? pastel(0) : Color.clear,in:RoundedRectangle(cornerRadius:16))
                 .contentShape(Rectangle())
         }.buttonStyle(.plain).accessibilityAddTraits(active ? .isSelected : [])
@@ -245,7 +242,7 @@ struct CalendarScreen: View {
                 statTab(.overview,"calendar",languageCode == "ar" ? "نظرة عامة" : tr(15))
                 statTab(.weeks,"chart.bar",languageCode == "ar" ? "الأسابيع" : periodText(1))
                 statTab(.merchants,"storefront",languageCode == "ar" ? "التجار" : tr(13))
-            }.padding(4).background(.black.opacity(0.045),in:RoundedRectangle(cornerRadius:20))
+            }.padding(4).background(ink.opacity(0.045),in:RoundedRectangle(cornerRadius:20))
             ScrollView {
                 VStack(spacing:14) {
                     VStack(spacing:12) {
@@ -413,7 +410,7 @@ struct CalendarScreen: View {
         let box = RoundedRectangle(cornerRadius:10)
         return Button { highlightDay = point.day } label: {
             Text(String(point.day)).font(.system(.subheadline,design:.rounded).weight(.semibold))
-                .foregroundStyle(ink)
+                .foregroundStyle(point.amount > 0 && intensity >= 0.52 ? Color.black : ink)
                 .frame(maxWidth:.infinity,minHeight:38)
                 .background(point.amount > 0 ? pastel(0).opacity(intensity) : parchment,in:box)
                 .overlay(box.stroke(active ? Color.gray : Color.clear,lineWidth:1.6))
@@ -490,7 +487,7 @@ struct CalendarScreen: View {
         let share = min(1,max(0,slice.amount/total))
         return Button { focusCategory = slice.day } label: {
             HStack(spacing:10) {
-                Image(systemName:Badge.icons[slice.day]).frame(width:36,height:36)
+                Image(systemName:Badge.icons[slice.day]).foregroundStyle(Color.black).frame(width:36,height:36)
                     .background(tint,in:RoundedRectangle(cornerRadius:12))
                 VStack(spacing:8) {
                     HStack {
@@ -582,7 +579,7 @@ struct CalendarScreen: View {
                                 }
                                 Spacer()
                                 Text(row.price).font(.subheadline.bold()).minimumScaleFactor(0.55)
-                            }.lineLimit(1).padding(14).background(.white,in:RoundedRectangle(cornerRadius:16))
+                            }.lineLimit(1).padding(14).background(sheetPaper,in:RoundedRectangle(cornerRadius:16))
                         }
                     }
                 }.padding(18)
@@ -596,19 +593,16 @@ struct CalendarScreen: View {
             dayHeader(filtered)
             Button { showStatistics() } label: {
                 HStack(spacing:8) {
-                    Image(systemName:"chart.bar.fill").font(.caption)
                     Text(languageCode == "ar" ? "إجمالي " + month.localizedName : tr(6)+" · "+month.localizedName)
                         .font(.subheadline.weight(.medium)).lineLimit(1).minimumScaleFactor(0.65)
                     Spacer(minLength:2)
                     SpendFigure(rows:list,rates:rates,code:currency,size:21)
                     Image(systemName:"chevron.forward").font(.caption2.bold()).foregroundStyle(.secondary)
                 }.padding(.horizontal,14).frame(minHeight:44)
-                 .background(Color(white:0.96),in:RoundedRectangle(cornerRadius:15))
+                 .contentShape(Rectangle())
                  .environment(\.layoutDirection,direction(languageCode))
             }.disabled(old != nil).accessibilityHint(statLabel(0))
         }.padding(6).padding(.top,3)
-         .background(LinearGradient(colors:[.white,Color(white:0.994)],startPoint:.top,endPoint:.bottom),in:RoundedRectangle(cornerRadius:21))
-         .shadow(color:.black.opacity(0.045),radius:9,y:4)
          .padding(.bottom,side ? 15 : 23)
     }
     func turn(_ n: Int) {
@@ -698,8 +692,8 @@ struct CalendarScreen: View {
         let height = MonthSheet.height(w)
         return ZStack(alignment:.top) {
             if !side { ForEach([6,3],id:\.self) { y in
-                RoundedRectangle(cornerRadius:21).fill(Color(white:0.96))
-                    .overlay(RoundedRectangle(cornerRadius:21).stroke(Color.black.opacity(0.08),lineWidth:0.6))
+                RoundedRectangle(cornerRadius:21).fill(adaptiveGray(0.96,0.155))
+                    .overlay(RoundedRectangle(cornerRadius:21).stroke(ink.opacity(0.08),lineWidth:0.6))
                     .padding(.horizontal,CGFloat(y)/2).offset(y:CGFloat(y))
             }
             }
@@ -722,7 +716,7 @@ struct CalendarScreen: View {
                 }
             }.padding(.horizontal,w*0.08).offset(y:-9).allowsHitTesting(false).zIndex(3) }
         }.frame(width:w,height:height,alignment:.top)
-        .background(RoundedRectangle(cornerRadius:21).fill(.white)
+        .background(RoundedRectangle(cornerRadius:21).fill(sheetPaper)
             .shadow(color:.black.opacity(0.095),radius:16,y:11)
             .shadow(color:.black.opacity(0.055),radius:3,y:2))
         .simultaneousGesture(pageDrag(w,horizontal:side || compact))
@@ -763,44 +757,28 @@ struct CalendarScreen: View {
         if month == now { selected = defaultDay(now) }
         else { turn((now.year-month.year)*12+now.number-month.number) }
     }
-    private func expenseActions(_ width: CGFloat, count: Int) -> some View {
-        ZStack {
-        Button { add() } label: {
-            Label(tr(20),systemImage:"plus")
-                .font(.subheadline.weight(.semibold))
-                .lineLimit(1).minimumScaleFactor(0.6)
-                .padding(.horizontal,16).frame(height:34)
-                .background(Color.black.opacity(0.055),in:Capsule())
-                .frame(minHeight:44).frame(maxWidth:max(1,width-104),alignment:count == 0 ? .center : .leading)
-                .contentShape(Rectangle())
+    private var expenseActions: some View {
+        HStack(spacing:0) {
+            Button(action:add) {
+                toolIcon("plus")
+            }.accessibilityLabel(tr(20))
+            Spacer()
+            Menu {
+                Picker(tr(8),selection:$sort) {
+                    ForEach(0..<3,id:\.self) { Text(tr(9+$0)).tag($0) }
+                }.environment(\.layoutDirection,direction(languageCode))
+            } label: {
+                toolIcon("arrow.up.arrow.down")
+            }.accessibilityLabel(tr(8)).accessibilityValue(tr(9+sort))
         }
         .buttonStyle(.plain)
         .disabled(old != nil)
-        .frame(maxWidth:.infinity,alignment:count == 0 ? .center : .leading)
-        .id(count > 0)
-        .transition(.asymmetric(insertion:.opacity.animation(reduce ? nil : .easeIn(duration:0.13).delay(0.1)),removal:.opacity.animation(reduce ? nil : .easeOut(duration:0.1))))
-        }.animation(reduce ? nil : .linear(duration:0.23),value:count > 0)
-        .frame(height:44)
-        .overlay(alignment:.trailing) {
-            if count > 1 {
-                Menu {
-                    Picker(tr(8),selection:$sort) {
-                        ForEach(0..<3,id:\.self) { Text(tr(9+$0)).tag($0) }
-                    }
-                } label: {
-                    Image(systemName:"arrow.up.arrow.down").font(.subheadline.weight(.medium))
-                        .frame(width:34,height:34).background(.black.opacity(0.045),in:Circle())
-                        .frame(width:44,height:44).contentShape(Rectangle())
-                }.accessibilityLabel(tr(8)).accessibilityValue(tr(9+sort))
-            }
-        }
         .environment(\.layoutDirection,.leftToRight)
-
     }
-    func transactions(_ width: CGFloat) -> some View {
+    func transactions(_ width: CGFloat, compact:Bool = false) -> some View {
         let items = filtered
         return VStack(spacing:6) {
-            expenseActions(width,count:items.count)
+            if !compact { expenseActions }
             ScrollView {
                 entries(items).padding(.vertical,9)
             }.scrollIndicators(.hidden)
@@ -811,7 +789,7 @@ struct CalendarScreen: View {
             if items.count > 3 {
                 Button { expanded = true } label: {
                     Text(tr(15)+" · "+String(items.count)).font(.footnote.weight(.medium))
-                        .padding(.horizontal,14).padding(.vertical,8).background(.black.opacity(0.05),in:Capsule())
+                        .padding(.horizontal,14).padding(.vertical,8).background(ink.opacity(0.05),in:Capsule())
                 }
             }
         }.padding(.top,22).padding(.bottom,5)
@@ -838,7 +816,7 @@ struct CalendarScreen: View {
                             if !grid { Spacer(minLength:0) }
                             Text(item.price).font(.subheadline.weight(.semibold)).minimumScaleFactor(0.6).layoutPriority(1)
                         }.lineLimit(1).padding(grid ? 9 : 3).frame(maxWidth:.infinity,minHeight:grid ? 122 : 48)
-                            .background(grid ? Color.white : Color.clear,in:RoundedRectangle(cornerRadius:18)).contentShape(Rectangle())
+                            .background(grid ? sheetPaper : Color.clear,in:RoundedRectangle(cornerRadius:18)).contentShape(Rectangle())
                     }
                 }
             }
@@ -870,7 +848,7 @@ struct MonthSheet: View {
                     Text(paperText(3)).font(.system(size:14,weight:.semibold))
                         .lineLimit(1).minimumScaleFactor(0.65).padding(.horizontal,10)
                         .frame(minWidth:48,maxWidth:width*0.21,minHeight:28)
-                        .background(Color(white:0.932),in:Capsule()).frame(height:44).contentShape(Rectangle())
+                        .background(adaptiveGray(0.932,0.235),in:Capsule()).frame(height:44).contentShape(Rectangle())
                 }.layoutPriority(1).opacity(showToday ? 1 : 0)
                     .disabled(!showToday).accessibilityHidden(!showToday)
                 ForEach([-1,1],id:\.self) { n in
@@ -895,28 +873,30 @@ struct MonthSheet: View {
             }
         }.padding(.leading,width*(side ? 0.078 : 0.04)).padding(.trailing,width*0.04)
         .frame(width:width,height:Self.height(width))
-        .background(.white,in:RoundedRectangle(cornerRadius:21))
-        .overlay(RoundedRectangle(cornerRadius:21).stroke(Color.black.opacity(0.08),lineWidth:0.6))
+        .background(sheetPaper,in:RoundedRectangle(cornerRadius:21))
+        .overlay(RoundedRectangle(cornerRadius:21).stroke(ink.opacity(0.08),lineWidth:0.6))
     }
     func face(_ day: Int, _ group: [Expense], _ active: Bool) -> some View {
         let stacked: [Int] = Array((0..<min(group.count,3)).reversed())
         return ZStack {
             if group.isEmpty {
-                Text(String(day)).font(.system(size:width*(side ? 0.039 : 0.041),weight:side ? .semibold : .medium))
-                    .foregroundColor(active ? .white : .black)
-                    .frame(width:31,height:31).background(Circle().fill(active ? Color.black : Color.clear))
+                Text(String(day)).font(.system(size:width*(side ? 0.039 : 0.041),weight:active ? .bold : (side ? .semibold : .medium)))
+                    .underline(active).foregroundStyle(ink)
+                    .frame(width:31,height:31)
             } else {
                 ForEach(stacked,id:\.self) { j in
                     let angle: Double = Double((day*11+j*16)%30-15)
                     Badge(entry:group[j],size:width*0.079).grayscale(1).shadow(color:.black.opacity(0.12),radius:2,y:2).rotationEffect(Angle.degrees(angle)).offset(x:CGFloat(j)*4)
                 }
-                Text(String(day)).font(.system(size:10,weight:.semibold)).padding(2).background(active ? Color.black : Color.white,in:Capsule()).foregroundStyle(active ? Color.white : Color.black).offset(x:11,y:12)
+                Text(String(day)).font(.system(size:11,weight:active ? .bold : .semibold))
+                    .underline(active).foregroundStyle(ink).padding(.horizontal,2)
+                    .background(sheetPaper).offset(x:11,y:10)
             }
         }.frame(maxWidth:.infinity,maxHeight:.infinity).contentShape(Rectangle())
     }
     @ViewBuilder func cell(_ day: Int,_ previous: Int) -> some View {
         if day<1 || day>month.count {
-            Text(String(day<1 ? previous+day : day-month.count)).font(.system(size:width*0.041)).foregroundStyle(Color(white:0.75))
+            Text(String(day<1 ? previous+day : day-month.count)).font(.system(size:width*0.041)).foregroundStyle(adaptiveGray(0.75,0.48))
         } else {
             let key = month.key(day)
             let group = entries[key] ?? []
@@ -942,7 +922,7 @@ struct PaperTurn: AnimatableModifier {
         content.mask(alignment:.top) {
             Rectangle().frame(height:y).rotationEffect(.degrees(Double(angle)),anchor:.bottom)
         }.overlay(alignment:.top) {
-            RoundedRectangle(cornerRadius:14).fill(LinearGradient(colors:[Color(white:0.87),.white,.white,Color(white:0.94),Color(white:0.76)],startPoint:.top,endPoint:.bottom))
+            RoundedRectangle(cornerRadius:14).fill(LinearGradient(colors:[adaptiveGray(0.87,0.08),sheetPaper,sheetPaper,adaptiveGray(0.94,0.17),adaptiveGray(0.76,0.06)],startPoint:.top,endPoint:.bottom))
                 .frame(height:depth).shadow(color:.black.opacity(0.18),radius:9,y:6)
                 .rotationEffect(.degrees(Double(angle)),anchor:.bottom).offset(y:y-depth)
         }.clipShape(RoundedRectangle(cornerRadius:21))
@@ -977,7 +957,7 @@ private struct PageMotion: AnimatableModifier {
             let p = min(1,max(0,t))
             let edge = width * (1 - p)
             let fold = max(0,width * 0.28 * sin(CGFloat.pi*p))
-            let shade = LinearGradient(colors:[Color(white:0.84),Color(white:0.98),.white,Color(white:0.95),Color(white:0.81)],startPoint:.leading,endPoint:.trailing)
+            let shade = LinearGradient(colors:[adaptiveGray(0.84,0.07),adaptiveGray(0.98,0.14),sheetPaper,adaptiveGray(0.95,0.17),adaptiveGray(0.81,0.08)],startPoint:.leading,endPoint:.trailing)
             content.mask(alignment:.leading) { Rectangle().frame(width:edge) }
                 .overlay(alignment:.leading) {
                     Rectangle().fill(shade).frame(width:fold,height:height+24)
@@ -992,8 +972,14 @@ private struct PageMotion: AnimatableModifier {
     }
 }
 
-let parchment = Color(white:0.978)
-let ink = Color(white:0.045)
+private func adaptiveGray(_ light: CGFloat, _ dark: CGFloat) -> Color {
+    Color(uiColor: UIColor { traits in
+        UIColor(white: traits.userInterfaceStyle == .dark ? dark : light, alpha:1)
+    })
+}
+let parchment = adaptiveGray(0.978,0.055)
+let ink = adaptiveGray(0.045,0.955)
+private let sheetPaper = adaptiveGray(1,0.115)
 
 private enum SpendPeriod: Int, CaseIterable, Identifiable {
     case month, week, day
@@ -1021,8 +1007,8 @@ private struct SpendFigure: View {
 
 private extension View {
     func statCard() -> some View {
-        padding(16).frame(maxWidth:.infinity).background(.white,in:RoundedRectangle(cornerRadius:21))
-            .shadow(color:ink.opacity(0.05),radius:8,y:4)
+        padding(16).frame(maxWidth:.infinity).background(sheetPaper,in:RoundedRectangle(cornerRadius:21))
+            .shadow(color:Color.black.opacity(0.05),radius:8,y:4)
     }
 }
 private let statLabels = [

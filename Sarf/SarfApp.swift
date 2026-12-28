@@ -1,7 +1,19 @@
 import SwiftUI
 
+private enum Appearance: String {
+    case system, light, dark
+    var scheme: ColorScheme? {
+        switch self {
+        case .system: return nil
+        case .light: return .light
+        case .dark: return .dark
+        }
+    }
+}
+
 @main
 struct SarfApp: App {
+    @AppStorage("appearance") private var appearance: Appearance = .system
     @AppStorage("language") var language = "ar"
     @AppStorage("firstWeekday") var firstWeekday = 2
     private var displayCalendar: Calendar {
@@ -14,7 +26,7 @@ struct SarfApp: App {
             CalendarScreen().environment(\.locale,Locale(identifier:language))
                 .environment(\.layoutDirection, .leftToRight)
                 .environment(\.calendar, displayCalendar)
-                .preferredColorScheme(.light)
+                .preferredColorScheme(appearance.scheme)
         }
     }
 }
@@ -44,7 +56,7 @@ struct Badge: View {
         let i = index
         let color = merchantTint(palette[entry.colorKey] ?? 0)
         Image(systemName: Self.icons[i])
-            .font(.system(size:size * 0.51,weight:.semibold)).foregroundStyle(ink)
+            .font(.system(size:size * 0.51,weight:.semibold)).foregroundStyle(Color.black)
             .frame(width:size,height:size).background(color,in:RoundedRectangle(cornerRadius:size*0.26))
     }
 }
@@ -80,7 +92,7 @@ struct Editor: View {
                         } label: {
                             Badge(entry:entry,size:38).overlay(alignment:.bottomTrailing) {
                                 Image(systemName:"chevron.down.circle.fill").symbolRenderingMode(.palette)
-                                    .foregroundStyle(.white,ink).font(.caption).offset(x:3,y:3)
+                                    .foregroundStyle(parchment,ink).font(.caption).offset(x:3,y:3)
                             }
                         }.buttonStyle(.borderless).accessibilityLabel(tr(18))
                         TextField(tr(23),text:$entry.merchant).font(.headline).focused($field,equals:.merchant)
@@ -181,18 +193,11 @@ private extension Expense {
 }
 
 struct Guide: View {
-    @Environment(\.openURL) var open
-    @Environment(\.dismiss) var dismiss
     var body: some View {
         List {
             Section {
                 Link(destination:URL(string:"https://www.icloud.com/shortcuts/38522d3d4eab46599d9db7b09294494b")!) {
                     Label(languageCode == "ar" ? "تحميل اختصار صرفياتي" : "Get the Sarf shortcut", systemImage:"arrow.down.circle.fill")
-                }
-                Button {
-                    if let url = URL(string:"shortcuts://") { open(url) }
-                } label: {
-                    Label(languageCode == "ar" ? "فتح الاختصارات" : "Open Shortcuts",systemImage:"bolt.fill")
                 }
             } footer: {
                 Text(languageCode == "ar" ? "أضف الاختصار، ثم افتح «التشغيل التلقائي». اختر بطاقة الدفع أو تطبيق البنك، وحدّد الاختصار واختر «تشغيل فورًا» إذا توفر." : "Add the shortcut. In Automation, choose your payment card or bank app, select the shortcut and choose Run Immediately if available.")
@@ -224,56 +229,95 @@ private struct AlertPreview: View {
         sample = ""; seller = ""; amount = ""; code = ""
         saved = true
     }
-    @ViewBuilder private var inputs:some View {
+    @State private var reviewing = false
+    private var bankName:String { app.trimmingCharacters(in:.whitespacesAndNewlines) }
+    private var hasSample:Bool { !sample.trimmingCharacters(in:.whitespacesAndNewlines).isEmpty }
+    private func resetFields() {
+        reviewing = false
+        seller = ""; amount = ""; code = ""
+    }
+    private func reviewSample() {
+        let row = BankAlert.parse(app:bankName,title:"",body:sample,rules:rules)
+        seller = row?.merchant ?? ""
+        code = row?.currency ?? ""
+        amount = row.map { Expense.amount($0.units,$0.currency).replacingOccurrences(of:",",with:"") } ?? ""
+        reviewing = true
+    }
+    private var inputs:some View {
         Section {
-            TextField(arabic ? "اسم تطبيق البنك كما يظهر في الإشعار" : "Exact bank app name",text:$app)
-            TextField(arabic ? "الصق نص إشعار شراء بدون العنوان" : "Paste the purchase body without the title",text:$sample,axis:.vertical)
+            Text(arabic ? "القالب يعلّم صرفياتي وين يلقى مبلغ الشراء واسم التاجر في إشعارات بنكك." : "A template tells Sarf where to find the purchase amount and merchant in your bank alerts.")
+                .font(.subheadline)
+            TextField(arabic ? "اسم تطبيق البنك مثل ما يظهر في الإشعار" : "Bank app name as shown",text:$app)
+            TextField(arabic ? "الصق نص إشعار شراء بدون العنوان" : "Paste a purchase alert without the title",text:$sample,axis:.vertical)
                 .lineLimit(3...7)
-            Button(arabic ? "تجربة بمثال" : "Load example") {
-                app = "Example Bank"
-                sample = arabic ? "خصمAED12.50 من حساب *000 لدى المقهى متبقي AED30.00" : "Purchase AED 12.50 at Cafe. Available balance AED 30"
-                amount = "12.50"; code = "AED"; seller = arabic ? "المقهى" : "Cafe"
+            if !hasSample && bankName.isEmpty {
+                Button(arabic ? "جرّب بمثال" : "Try an example") {
+                    app = "Example Bank"
+                    sample = arabic ? "خصمAED12.50 من حساب *000 لدى المقهى متبقي AED30.00" : "Purchase AED 12.50 at Cafe. Available balance AED 30"
+                }
             }
-        } footer: {
-            Text(arabic ? "استبدل أرقام الحساب والبطاقة بأصفار قبل اللصق. المعاينة على جهازك وما تسجّل مصروف." : "Replace account and card digits with zeros before pasting. Local preview only. No expense is recorded.")
-        }
-        if !sample.isEmpty {
-            Section {
-                TextField(arabic ? "اسم التاجر كما ورد في النص" : "Merchant exactly as written",text:$seller)
-                TextField(arabic ? "مبلغ الشراء بدون فواصل الآلاف" : "Purchase amount without grouping",text:$amount).keyboardType(.decimalPad)
-                TextField(arabic ? "رمز العملة مثل AED" : "Currency code, e.g. AED",text:$code).textInputAutocapitalization(.characters)
-            } header: { Text(arabic ? "حدّد بيانات الشراء" : "Identify the purchase") }
-              footer: { Text(arabic ? "اكتب مبلغ العملية، وتجنّب الرصيد المتبقي. اختَر مثال فيه اسم التاجر ومبلغ واضح وعملة." : "Use the purchase amount. Choose a sample with a distinct merchant, amount and currency.") }
+            if hasSample {
+                Button(arabic ? "مسح الإشعار" : "Clear alert") {
+                    sample = ""
+                    if app == "Example Bank" { app = "" }
+                }
+            }
+            if !reviewing {
+                Button(arabic ? "استخراج بيانات الشراء" : "Find purchase details") { reviewSample() }
+                    .disabled(bankName.isEmpty || !hasSample || sample.utf8.count > 4096)
+            }
+        } header: { Text(arabic ? "١ · اختر إشعار شراء" : "1 · Choose a purchase alert") }
+          footer: {
+            Text(arabic ? "بدّل أرقام البطاقة والحساب بأصفار قبل اللصق. المعاينة على جهازك وما تسجّل مصروف." : "Replace card and account digits with zeros before pasting. Preview stays on your device and records no expense.")
+            if sample.utf8.count > 4096 {
+                Text(arabic ? "النص طويل. الصق إشعار واحد بس." : "Text too long. Paste just one alert.")
+            }
         }
     }
 
+    private var guidance:String {
+        if seller.isEmpty { return arabic ? "اكتب اسم التاجر مثل ما ورد في الإشعار." : "Enter the merchant exactly as shown in the alert." }
+        if amount.isEmpty { return arabic ? "اكتب مبلغ الشراء بدون فواصل الآلاف." : "Enter the purchase amount without thousands separators." }
+        if code.count != 3 { return arabic ? "اكتب رمز العملة من ثلاثة أحرف مثل AED." : "Enter a three-letter currency such as AED." }
+        return arabic ? "راجع البيانات مع الإشعار. إذا تكرر المبلغ أو اسم التاجر، جرّب إشعار ثاني." : "Check the details against the alert. If the amount or merchant repeats, try another alert."
+    }
     @ViewBuilder private var preview:some View {
-        let rule = BankAlert.learn(app:app,body:sample,amount:amount,currency:code,merchant:seller)
-        let testing = amount.isEmpty && code.isEmpty && seller.isEmpty
-        let valid = testing || rule != nil
-        let bank = app.isEmpty ? "Preview" : app
+        let rule = BankAlert.learn(app:bankName,body:sample,amount:amount,currency:code,merchant:seller)
         Section {
-            if valid, let row = BankAlert.parse(app:bank,title:"",body:sample,rules:rule.map { [$0] } ?? rules) {
-                LabeledContent(arabic ? "التاجر" : "Merchant",value:row.merchant)
-                LabeledContent(arabic ? "المبلغ" : "Amount",value:Expense.amount(row.units,row.currency))
-                LabeledContent(arabic ? "العملة" : "Currency",value:row.currency)
-                if let rule {
-                    Button(arabic ? "حفظ قالب البنك" : "Save bank template") { save(rule) }
+            Text(arabic ? "تأكد إن المبلغ هو قيمة الشراء، مب الرصيد المتبقي. عدّل أي خانة تحتاج تصحيح." : "Check the purchase amount against the alert. Avoid using the remaining balance. Edit any field below.")
+                .font(.subheadline)
+            LabeledContent(tr(13)) {
+                TextField(arabic ? "اسم التاجر" : "Merchant name",text:$seller)
+            }
+            LabeledContent(tr(22)) {
+                TextField("12.50",text:$amount).keyboardType(.decimalPad)
+            }
+            LabeledContent(arabic ? "العملة" : "Currency") {
+                TextField("AED",text:$code).textInputAutocapitalization(.characters)
+            }
+            if let rule, let row = BankAlert.parse(app:bankName,title:"",body:sample,rules:[rule]),
+               row.units > 0, row.currency == code.trimmingCharacters(in:.whitespacesAndNewlines).uppercased(),
+               BankAlert.bankKey(row.merchant) == BankAlert.bankKey(seller) {
+                Label(row.merchant+" · "+row.price,systemImage:"checkmark.circle")
+                    .font(.subheadline.weight(.semibold))
+                if bankName == "Example Bank" {
+                    Button(arabic ? "جرّب إشعار بنكك" : "Use your own alert") { app = ""; sample = "" }
+                } else if rules.contains(rule) {
+                    Text(arabic ? "هالقالب محفوظ عندك." : "This template is already saved.")
+                } else {
+                    Button(arabic ? "تأكيد وحفظ القالب" : "Confirm and save template") { save(rule) }
                 }
             } else {
-                Text(arabic ? "تأكد من اسم التطبيق وبيانات الشراء. إذا تكرر المبلغ أو اسم التاجر، جرّب إشعار ثاني." : "Check the app name and purchase fields. Try another sample if the amount or merchant repeats.").font(.footnote)
+                Text(guidance).font(.footnote).foregroundStyle(.secondary)
             }
-            Button(arabic ? "مسح المثال" : "Clear sample") {
-                sample = ""; amount = ""; code = ""; seller = ""
-            }
-        } header: { Text(arabic ? "معاينة الاستخراج" : "Extraction preview") }
-          footer: { Text(arabic ? "نحفظ اسم التطبيق وبصمة ترتيب الحقول فقط. لاختبار القالب، الصق إشعار ثاني واترك بيانات الشراء فاضية." : "Only the app name and a pattern fingerprint are saved. To test, paste another alert and leave purchase fields empty.") }
+        } header: { Text(arabic ? "٢ · راجع بيانات الشراء" : "2 · Review purchase details") }
+          footer: { Text(arabic ? "نحفظ اسم التطبيق وطريقة ترتيب البيانات فقط. جرّب إشعار ثاني من نفس البنك عشان تتأكد." : "Only the app name and field pattern are saved. Try another alert from the same bank to check it.") }
     }
 
     var body: some View {
         Form {
             inputs
-            if !sample.isEmpty { preview }
+            if reviewing && hasSample && !bankName.isEmpty { preview }
             if !rules.isEmpty {
                 Section(arabic ? "القوالب المحفوظة" : "Saved templates") {
                     ForEach(Array(rules.enumerated()),id:\.offset) { index, rule in
@@ -290,6 +334,8 @@ private struct AlertPreview: View {
         }.navigationTitle(arabic ? "قوالب إشعارات البنك" : "Bank templates")
             .navigationBarTitleDisplayMode(.inline).scrollDismissesKeyboard(.interactively)
             .autocorrectionDisabled().textInputAutocapitalization(.never)
+            .onChange(of:sample) { _,_ in resetFields() }
+            .onChange(of:app) { _,_ in resetFields() }
             .alert(arabic ? "تم حفظ القالب" : "Template saved",isPresented:$saved) { Button(tr(21)) {} }
     }
 }
@@ -358,11 +404,12 @@ struct CurrencyList: View {
                 }
             }.searchable(text:$search).navigationTitle(tr(2))
                 .toolbar { Button(tr(21)) { dismiss() } }
-        }.tint(.black)
+        }.tint(ink)
     }
 }
 
 struct Preferences: View {
+    @AppStorage("appearance") private var appearance: Appearance = .system
     @Binding var currency: String
     @AppStorage("sideBinding") var side = false
     @AppStorage("firstWeekday") var firstWeekday = 2
@@ -394,6 +441,11 @@ struct Preferences: View {
                     NavigationLink(automationTitle) { Guide() }
                 }
                 DisclosureGroup(languageCode == "ar" ? "العرض والتقويم" : "Display & calendar") {
+                    Picker(language == "ar" ? "المظهر" : "Appearance",selection:$appearance) {
+                        Text(language == "ar" ? "حسب الجهاز" : "System").tag(Appearance.system)
+                        Text(language == "ar" ? "فاتح" : "Light").tag(Appearance.light)
+                        Text(language == "ar" ? "داكن" : "Dark").tag(Appearance.dark)
+                    }
                     Picker(paperText(0),selection:$side) {
                         Text(paperText(1)).tag(true)
                         Text(paperText(2)).tag(false)
@@ -426,7 +478,8 @@ struct Preferences: View {
                 }.font(.footnote).foregroundStyle(.secondary)
             }.scrollContentBackground(.hidden).background(parchment).navigationBarTitleDisplayMode(.inline).navigationTitle(tr(1)).toolbar { Button(tr(21)) { dismiss() } }
                 .sheet(isPresented:$choosing) { CurrencyList(code:$currency) }
-        }.tint(.black).environment(\.locale,Locale(identifier:language)).environment(\.layoutDirection,direction(language))
+        }.tint(ink).environment(\.locale,Locale(identifier:language)).environment(\.layoutDirection,direction(language))
+            .preferredColorScheme(appearance.scheme)
             .onAppear { if language == "fa" { language = "ar" } }
     }
 }
@@ -484,16 +537,16 @@ struct ExpenseDetails: View {
                     LabeledContent(tr(18),value:tr(29 + Badge(entry:entry,size:30).index))
                     Divider()
                     LabeledContent(tr(14),value:entry.captureLabel)
-                }.padding(18).background(Color(white:0.96),in:RoundedRectangle(cornerRadius:20))
+                }.padding(18).background(Color(uiColor:.secondarySystemBackground),in:RoundedRectangle(cornerRadius:20))
                 Button(action:edit) {
                     Text(languageCode == "ar" ? "تعديل" : "Edit")
-                        .font(.headline).foregroundStyle(.white).frame(maxWidth:.infinity)
-                        .padding().background(.black,in:RoundedRectangle(cornerRadius:16))
+                        .font(.headline).foregroundStyle(parchment).frame(maxWidth:.infinity)
+                        .padding().background(ink,in:RoundedRectangle(cornerRadius:16))
                 }
                 Spacer()
             }.padding(20) }.navigationTitle(tr(24)).navigationBarTitleDisplayMode(.inline)
                 .toolbar { Button(tr(21)) { dismiss() } }
-        }.tint(.black).environment(\.layoutDirection,direction(languageCode))
+        }.tint(ink).environment(\.layoutDirection,direction(languageCode))
             .presentationDetents([.medium,.large])
     }
 }
