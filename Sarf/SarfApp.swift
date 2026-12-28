@@ -415,6 +415,15 @@ struct CurrencyList: View {
 }
 
 struct Preferences: View {
+    private func settingLabel(_ title:String,_ symbol:String,_ color:Color) -> some View {
+        Label {
+            Text(title)
+        } icon: {
+            Image(systemName:symbol).font(.system(size:15,weight:.medium))
+                .foregroundStyle(ink).frame(width:30,height:30)
+                .background(color.opacity(0.24),in:RoundedRectangle(cornerRadius:9))
+        }
+    }
     @AppStorage("appearance") private var appearance: Appearance = .system
     @Binding var currency: String
     @AppStorage("sideBinding") var side = false
@@ -444,16 +453,16 @@ struct Preferences: View {
                             Text(language == "ar" ? "داكن" : "Dark").tag(Appearance.dark)
                         }.pickerStyle(.segmented)
                     } header: {
-                        Text(language == "ar" ? "المظهر" : "Appearance")
+                        settingLabel(language == "ar" ? "المظهر" : "Appearance","circle.lefthalf.filled",.purple)
                     }
                     Section {
-                        Button { choosing = true } label: { LabeledContent(tr(2),value:currency) }
-                        Picker(tr(3),selection:$language) {
+                        Button { choosing = true } label: { LabeledContent { Text(currency) } label: { settingLabel(tr(2),"banknote",.mint) } }
+                        Picker(selection:$language) {
                             ForEach(languageIDs,id:\.self) { id in
                                 Text(Locale(identifier:id).localizedString(forLanguageCode:id) ?? id).tag(id)
                             }
-                        }
-                        NavigationLink(automationTitle) { Guide() }
+                        } label: { settingLabel(tr(3),"globe",.blue) }
+                        NavigationLink { Guide() } label: { settingLabel(automationTitle,"bolt.fill",.orange) }
                     }
                     DisclosureGroup(languageCode == "ar" ? "العرض والتقويم" : "Display & calendar") {
                         Picker(paperText(0),selection:$side) {
@@ -547,7 +556,7 @@ struct ExpenseDetails: View {
                     LabeledContent(tr(18),value:tr(29 + Badge(entry:entry,size:30).index))
                     Divider()
                     LabeledContent(tr(14),value:entry.captureLabel)
-                }.padding(18).sarfGlass(20)
+                }.padding(18).sarfGlass(20).modifier(GlassReflection(radius:20,strength:0.12))
             }.padding(.horizontal,20).padding(.vertical,14)
             }
             .safeAreaInset(edge:.bottom,spacing:0) {

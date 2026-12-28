@@ -22,6 +22,46 @@ private struct SarfSurface: ViewModifier {
     }
 }
 
+struct GlassReflection: ViewModifier {
+    let radius: CGFloat
+    let strength: Double
+    @Environment(\.accessibilityReduceTransparency) private var opaque
+    func body(content:Content) -> some View {
+        content.overlay {
+            if !opaque {
+                let shape = RoundedRectangle(cornerRadius:radius,style:.continuous)
+                shape.fill(LinearGradient(colors:[.white.opacity(strength),.clear,.clear,.white.opacity(strength*0.25)],startPoint:.topLeading,endPoint:.bottomTrailing))
+                    .overlay(shape.strokeBorder(LinearGradient(colors:[.white.opacity(0.78),.clear,.white.opacity(0.32)],startPoint:.top,endPoint:.bottom),lineWidth:1))
+                    .allowsHitTesting(false)
+            }
+        }
+    }
+}
+
+private struct QuietPanel: ViewModifier {
+    let radius: CGFloat
+    @Environment(\.accessibilityReduceTransparency) private var opaque
+    func body(content:Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius:radius,style:.continuous)
+        content.background {
+            shape.fill(.ultraThinMaterial)
+                .overlay(shape.fill(sheetPaper.opacity(opaque ? 1 : 0.81)))
+                .overlay(shape.strokeBorder(ink.opacity(0.045),lineWidth:0.6))
+                .shadow(color:.black.opacity(0.035),radius:5,y:2)
+        }
+    }
+}
+
+private struct ActionPress: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduce
+    func makeBody(configuration:Configuration) -> some View {
+        configuration.label
+            .scaleEffect(configuration.isPressed && !reduce ? 0.87 : 1)
+            .opacity(configuration.isPressed ? 0.7 : 1)
+            .animation(reduce ? nil : .spring(response:0.26,dampingFraction:0.62),value:configuration.isPressed)
+    }
+}
+
 extension View {
     func sarfGlass(_ radius:CGFloat = 22) -> some View {
         modifier(SarfSurface(radius:radius))
@@ -55,7 +95,7 @@ struct CalendarScreen: View {
     @State private var rates = Rates.cached
     @AppStorage("sideBinding") private var side = false
     @AppStorage("firstWeekday") private var firstWeekday = 2
-    private enum StatsPage: String { case categories, overview, weeks, merchants }
+    private enum StatsPage: String, CaseIterable { case categories, overview, weeks, merchants }
     @State private var section: StatsPage = .categories
 
     @State private var hue = 0.42
@@ -249,9 +289,11 @@ struct CalendarScreen: View {
         .buttonStyle(.plain).foregroundStyle(ink)
         .padding(5)
         .sarfGlass(27)
+        .modifier(GlassReflection(radius:27,strength:0.28))
+        .overlay(Capsule().inset(by:2).stroke(.white.opacity(0.3),lineWidth:0.7).allowsHitTesting(false))
         .shadow(color:Color.black.opacity(0.10),radius:9,y:4)
         .padding(.vertical,7).frame(maxWidth:.infinity)
-        .background(LinearGradient(colors:[paper.opacity(0),paper.opacity(0.96)],startPoint:.top,endPoint:.bottom))
+        .background(LinearGradient(colors:[paper.opacity(0),paper.opacity(0.58)],startPoint:.top,endPoint:.bottom))
         .environment(\.layoutDirection,.leftToRight)
         .disabled(old != nil)
     }
@@ -263,9 +305,8 @@ struct CalendarScreen: View {
     }
     private func toolIcon(_ name:String) -> some View {
         Image(systemName:name).font(.system(size:17,weight:.medium))
-            .frame(width:38,height:38).sarfGlass(19)
-            .overlay(Circle().stroke(ink.opacity(0.06),lineWidth:0.6))
-            .shadow(color:.black.opacity(0.07),radius:4,y:2)
+            .frame(width:38,height:38)
+
             .frame(width:44,height:44).contentShape(Rectangle())
     }
     func add() {
@@ -284,6 +325,9 @@ struct CalendarScreen: View {
         let last = Month(now).key(c.component(.day,from:now))
         return data.filter { $0.date >= first && $0.date <= last }
     }
+    private func accent(_ item:StatsPage) -> Color {
+        pastel(StatsPage.allCases.firstIndex(of:item) ?? 0)
+    }
     private func statTab(_ index:StatsPage,_ icon:String,_ title:String) -> some View {
         let active = section == index
         return Button { section = index } label: {
@@ -291,7 +335,8 @@ struct CalendarScreen: View {
                 Image(systemName:icon)
                     .symbolVariant(active ? .fill : .none)
                     .font(.system(size:18,weight:active ? .semibold : .regular))
-                    .frame(height:21)
+                    .frame(width:34,height:25)
+                    .background(accent(index).opacity(active ? 0.6 : 0.28),in:Capsule())
                 Text(title).font(.caption.weight(active ? .bold : .medium))
                     .lineLimit(1).minimumScaleFactor(0.68)
             }
@@ -300,7 +345,7 @@ struct CalendarScreen: View {
             .background {
                 if active {
                     RoundedRectangle(cornerRadius:17,style:.continuous)
-                        .fill(sheetPaper.opacity(0.94))
+                        .fill(accent(index).opacity(0.40))
                         .overlay(RoundedRectangle(cornerRadius:17).stroke(ink.opacity(0.07)))
                         .shadow(color:.black.opacity(0.09),radius:4,y:2)
                         .matchedGeometryEffect(id:"section",in:statsSelection)
@@ -320,7 +365,7 @@ struct CalendarScreen: View {
             adjacentMonth(1)
         }
         .padding(.horizontal,4).padding(.vertical,3)
-        .sarfGlass(25)
+        .modifier(QuietPanel(radius:25))
         .environment(\.layoutDirection,.leftToRight)
         .contentShape(Capsule())
         .simultaneousGesture(DragGesture(minimumDistance:18).onEnded { value in
@@ -349,7 +394,7 @@ struct CalendarScreen: View {
                 statTab(.overview,"calendar.day.timeline.left",languageCode == "ar" ? "نظرة عامة" : tr(15))
                 statTab(.weeks,"chart.bar",languageCode == "ar" ? "الأسابيع" : periodText(1))
                 statTab(.merchants,"storefront",languageCode == "ar" ? "التجار" : tr(13))
-            }.padding(5).sarfGlass(22)
+            }.padding(5).modifier(QuietPanel(radius:22))
             ScrollView {
                 VStack(spacing:14) {
                     VStack(spacing:12) {
@@ -450,10 +495,14 @@ struct CalendarScreen: View {
             Text(label).font(.caption).foregroundStyle(.secondary)
             Text(value).font(.system(.headline,design:.rounded)).monospacedDigit()
                 .lineLimit(1).minimumScaleFactor(0.5)
-        }.frame(maxWidth:.infinity)
+        }.frame(maxWidth:.infinity).padding(.vertical,8)
+            .background(pastel(label == statLabel(1) ? 0 : (label == statLabel(2) ? 1 : 2)).opacity(0.2),in:RoundedRectangle(cornerRadius:14))
     }
     private func heading(_ title: String) -> some View {
-        Text(title).font(.headline).frame(maxWidth:.infinity,alignment:.leading)
+        HStack(spacing:8) {
+            Capsule().fill(accent(section)).frame(width:5,height:19)
+            Text(title).font(.headline)
+        }.frame(maxWidth:.infinity,alignment:.leading)
     }
     private func statLine(_ label: String,_ rows: [Expense]) -> some View {
         HStack(spacing:7) {
@@ -724,7 +773,7 @@ struct CalendarScreen: View {
                                 }
                                 Spacer()
                                 Text(row.price).font(.subheadline.bold()).minimumScaleFactor(0.55)
-                            }.lineLimit(1).padding(14).sarfGlass(16)
+                            }.lineLimit(1).padding(14).modifier(QuietPanel(radius:16))
                         }
                     }
                 }.padding(18)
@@ -918,16 +967,18 @@ struct CalendarScreen: View {
             Button(action:add) {
                 toolIcon("plus")
             }.accessibilityLabel(tr(20))
-            Spacer(minLength:8)
+            Capsule().fill(ink.opacity(0.13)).frame(width:1,height:22)
             Menu {
                 Picker(tr(8),selection:$sort) {
                     ForEach(0..<3,id:\.self) { Text(tr(9+$0)).tag($0) }
                 }.environment(\.layoutDirection,direction(languageCode))
             } label: {
-                toolIcon("arrow.up.arrow.down")
+                toolIcon("arrow.up.arrow.down").symbolEffect(.bounce,options:.nonRepeating,value:reduce ? 0 : sort)
             }.accessibilityLabel(tr(8)).accessibilityValue(tr(9+sort))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(ActionPress())
+        .padding(.horizontal,9).padding(.vertical,2)
+        .sarfGlass(24).modifier(GlassReflection(radius:24,strength:0.18))
         .disabled(old != nil)
         .environment(\.layoutDirection,.leftToRight)
     }
@@ -972,7 +1023,7 @@ struct CalendarScreen: View {
                             if !grid { Spacer(minLength:0) }
                             Text(item.price).font(.system(.subheadline,design:.rounded,weight:.semibold)).minimumScaleFactor(0.6).layoutPriority(1)
                         }.lineLimit(1).padding(grid ? 9 : 3).frame(maxWidth:.infinity,minHeight:grid ? 122 : 48)
-                            .padding(.horizontal,grid ? 0 : 9).padding(.vertical,grid ? 0 : 4).sarfGlass(18).contentShape(Rectangle())
+                            .padding(.horizontal,grid ? 0 : 9).padding(.vertical,grid ? 0 : 4).modifier(QuietPanel(radius:18)).contentShape(Rectangle())
                     }
                 }
             }
@@ -1029,7 +1080,8 @@ struct MonthSheet: View {
             }
         }.padding(.leading,width*(side ? 0.078 : 0.04)).padding(.trailing,width*0.04)
         .frame(width:width,height:Self.height(width))
-        .background(sheetPaper,in:RoundedRectangle(cornerRadius:21))
+        .sarfGlass(21)
+        .modifier(GlassReflection(radius:21,strength:0.14))
         .overlay(RoundedRectangle(cornerRadius:21).stroke(ink.opacity(0.08),lineWidth:0.6))
     }
     func face(_ day: Int, _ group: [Expense], _ active: Bool) -> some View {
@@ -1161,7 +1213,7 @@ private struct SpendFigure: View {
 
 private extension View {
     func statCard() -> some View {
-        padding(16).frame(maxWidth:.infinity).sarfGlass(24)
+        padding(16).frame(maxWidth:.infinity).modifier(QuietPanel(radius:24))
     }
 }
 private let statLabels = [
@@ -1223,7 +1275,7 @@ private struct MonthJump: View {
                 Picker(languageCode == "ar" ? "السنة" : "Year",selection:$year) {
                     ForEach(1996..<10000,id:\.self) { y in Text(String(y)).tag(y) }
                 }.frame(maxWidth:.infinity).clipped()
-            }.pickerStyle(.wheel).labelsHidden().sarfGlass()
+            }.pickerStyle(.wheel).labelsHidden().sarfGlass().modifier(GlassReflection(radius:22,strength:0.13))
             Button(tr(21)) { apply((year-month.year)*12+number-month.number) }
                 .buttonStyle(.borderedProminent).tint(ink).controlSize(.large)
         }.padding().environment(\.layoutDirection,direction(languageCode))
