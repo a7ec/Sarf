@@ -624,7 +624,7 @@ struct CalendarScreen: View {
         let monthly = monthlyPreview != nil
         let monthLabel = languageCode == "ar" ? "إجمالي مصروفات " + month.localizedName : tr(6) + " · " + month.localizedName
         return Button {
-            monthlyPreview = UUID()
+            monthlyPreview = monthlyPreview == nil ? UUID() : nil
         } label: {
             VStack(spacing:1) {
                 SpendFigure(rows:monthly ? list : filtered,rates:rates,code:currency,size:width*0.14)
@@ -637,11 +637,13 @@ struct CalendarScreen: View {
         }
         .buttonStyle(.plain).disabled(old != nil)
         .accessibilityElement(children:.combine)
-        .accessibilityHint(Text(languageCode == "ar" ? "اضغط لعرض إجمالي الشهر لثلاث ثوانٍ" : "Show the monthly total for three seconds"))
+        .accessibilityHint(Text(monthly
+            ? (languageCode == "ar" ? "اضغط للرجوع إلى مصروفات اليوم المحدد" : "Show the selected day’s spending")
+            : (languageCode == "ar" ? "اضغط لعرض إجمالي الشهر لسبع ثوانٍ" : "Show the monthly total for seven seconds")))
         .padding(.top,2).padding(.bottom,side ? 15 : 23)
         .task(id:monthlyPreview) {
             guard let token = monthlyPreview else { return }
-            do { try await Task.sleep(for:.seconds(3)) } catch { return }
+            do { try await Task.sleep(for:.seconds(7)) } catch { return }
             if monthlyPreview == token { monthlyPreview = nil }
         }
         .onChange(of:selected) { _,_ in monthlyPreview = nil }
