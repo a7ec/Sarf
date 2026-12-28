@@ -83,52 +83,54 @@ struct Editor: View {
     var body: some View {
         NavigationStack {
             Form {
-                Section {
-                    HStack(spacing:12) {
-                        Menu {
-                            Picker(tr(18),selection:$entry.category) {
-                                ForEach(categories.indices,id:\.self) { Text(tr(29+$0)).tag(categories[$0]) }
-                            }
-                        } label: {
-                            Badge(entry:entry,size:38).overlay(alignment:.bottomTrailing) {
-                                Image(systemName:"chevron.down.circle.fill").symbolRenderingMode(.palette)
-                                    .foregroundStyle(parchment,ink).font(.caption).offset(x:3,y:3)
-                            }
-                        }.buttonStyle(.borderless).accessibilityLabel(tr(18))
-                        TextField(tr(23),text:$entry.merchant).font(.headline).focused($field,equals:.merchant)
-                            .submitLabel(.next).onSubmit { field = .amount }
-                    }
-                    HStack {
-                        Button { field = nil; picking = true } label: {
-                            HStack(spacing:4) {
-                                Text(entry.currency).font(.headline)
-                                Image(systemName:"chevron.down").font(.caption2)
-                            }
-                        }.buttonStyle(.borderless)
-                        TextField("0.00",text:$amount).keyboardType(.decimalPad)
-                            .font(.system(size:36,weight:.semibold,design:.rounded)).minimumScaleFactor(0.55)
-                            .frame(minHeight:60)
-                            .multilineTextAlignment(.trailing).focused($field,equals:.amount)
-                            .accessibilityLabel(tr(22))
-                    }
-                }
-                Section {
-                    DatePicker(tr(25),selection:$date,in:Month.calendar.date(from:DateComponents(year:1996,month:1,day:1))!...)
-                    Picker(tr(18),selection:$entry.category) {
-                        ForEach(categories.indices,id:\.self) { i in
-                            Text(i == 0 ? tr(29)+" · "+tr(29+MerchantClassifier.index(entry.merchant)) : tr(29+i)).tag(categories[i])
+                Group {
+                    Section {
+                        HStack(spacing:12) {
+                            Menu {
+                                Picker(tr(18),selection:$entry.category) {
+                                    ForEach(categories.indices,id:\.self) { Text(tr(29+$0)).tag(categories[$0]) }
+                                }
+                            } label: {
+                                Badge(entry:entry,size:38).overlay(alignment:.bottomTrailing) {
+                                    Image(systemName:"chevron.down.circle.fill").symbolRenderingMode(.palette)
+                                        .foregroundStyle(parchment,ink).font(.caption).offset(x:3,y:3)
+                                }
+                            }.buttonStyle(.borderless).accessibilityLabel(tr(18))
+                            TextField(tr(23),text:$entry.merchant).font(.headline).focused($field,equals:.merchant)
+                                .submitLabel(.next).onSubmit { field = .amount }
+                        }
+                        HStack {
+                            Button { field = nil; picking = true } label: {
+                                HStack(spacing:4) {
+                                    Text(entry.currency).font(.headline)
+                                    Image(systemName:"chevron.down").font(.caption2)
+                                }
+                            }.buttonStyle(.borderless)
+                            TextField("0.00",text:$amount).keyboardType(.decimalPad)
+                                .font(.system(size:36,weight:.semibold,design:.rounded)).minimumScaleFactor(0.55)
+                                .frame(minHeight:60)
+                                .multilineTextAlignment(.trailing).focused($field,equals:.amount)
+                                .accessibilityLabel(tr(22))
                         }
                     }
-                    if entry.automatic { LabeledContent(tr(14),value:entry.captureLabel) }
-                }
-                if !error.isEmpty { Text(error).font(.footnote).foregroundStyle(.red) }
-                if !entry.id.isEmpty {
-                    Button(tr(26),role:.destructive) { deleting = true }
-                        .confirmationDialog(tr(26),isPresented:$deleting) {
-                            Button(tr(27),role:.destructive) { submit(true) }
+                    Section {
+                        DatePicker(tr(25),selection:$date,in:Month.calendar.date(from:DateComponents(year:1996,month:1,day:1))!...)
+                        Picker(tr(18),selection:$entry.category) {
+                            ForEach(categories.indices,id:\.self) { i in
+                                Text(i == 0 ? tr(29)+" · "+tr(29+MerchantClassifier.index(entry.merchant)) : tr(29+i)).tag(categories[i])
+                            }
                         }
-                }
-            }.scrollContentBackground(.hidden).background(parchment)
+                        if entry.automatic { LabeledContent(tr(14),value:entry.captureLabel) }
+                    }
+                    if !error.isEmpty { Text(error).font(.footnote).foregroundStyle(.red) }
+                    if !entry.id.isEmpty {
+                        Button(tr(26),role:.destructive) { deleting = true }
+                            .confirmationDialog(tr(26),isPresented:$deleting) {
+                                Button(tr(27),role:.destructive) { submit(true) }
+                            }
+                    }
+                }.sarfRows()
+            }.sarfForm()
                 .scrollDismissesKeyboard(.interactively)
                 .navigationTitle(entry.id.isEmpty ? tr(20) : tr(24)).navigationBarTitleDisplayMode(.inline)
                 .toolbar {
@@ -195,17 +197,19 @@ private extension Expense {
 struct Guide: View {
     var body: some View {
         List {
-            Section {
-                Link(destination:URL(string:"https://www.icloud.com/shortcuts/38522d3d4eab46599d9db7b09294494b")!) {
-                    Label(languageCode == "ar" ? "تحميل اختصار صرفياتي" : "Get the Sarf shortcut", systemImage:"arrow.down.circle.fill")
+            Group {
+                Section {
+                    Link(destination:URL(string:"https://www.icloud.com/shortcuts/38522d3d4eab46599d9db7b09294494b")!) {
+                        Label(languageCode == "ar" ? "تحميل اختصار صرفياتي" : "Get the Sarf shortcut", systemImage:"arrow.down.circle.fill")
+                    }
+                } footer: {
+                    Text(languageCode == "ar" ? "أضف الاختصار، ثم افتح «التشغيل التلقائي». اختر بطاقة الدفع أو تطبيق البنك، وحدّد الاختصار واختر «تشغيل فورًا» إذا توفر." : "Add the shortcut. In Automation, choose your payment card or bank app, select the shortcut and choose Run Immediately if available.")
                 }
-            } footer: {
-                Text(languageCode == "ar" ? "أضف الاختصار، ثم افتح «التشغيل التلقائي». اختر بطاقة الدفع أو تطبيق البنك، وحدّد الاختصار واختر «تشغيل فورًا» إذا توفر." : "Add the shortcut. In Automation, choose your payment card or bank app, select the shortcut and choose Run Immediately if available.")
-            }
-            NavigationLink(languageCode == "ar" ? "قوالب إشعارات البنك" : "Bank templates") {
-                AlertPreview()
-            }
-        }.navigationTitle(automationTitle)
+                NavigationLink(languageCode == "ar" ? "قوالب إشعارات البنك" : "Bank templates") {
+                    AlertPreview()
+                }
+            }.sarfRows()
+        }.sarfForm().navigationTitle(automationTitle)
     }
 }
 
@@ -316,22 +320,24 @@ private struct AlertPreview: View {
 
     var body: some View {
         Form {
-            inputs
-            if reviewing && hasSample && !bankName.isEmpty { preview }
-            if !rules.isEmpty {
-                Section(arabic ? "القوالب المحفوظة" : "Saved templates") {
-                    ForEach(Array(rules.enumerated()),id:\.offset) { index, rule in
-                        HStack {
-                            Text(rule.bank+" · "+String(index+1))
-                            Spacer()
-                            Button(role:.destructive) { persist(rules.filter { $0 != rule }) } label: {
-                                Image(systemName:"trash").accessibilityLabel(arabic ? "حذف القالب" : "Delete template")
-                            }.buttonStyle(.borderless)
+            Group {
+                inputs
+                if reviewing && hasSample && !bankName.isEmpty { preview }
+                if !rules.isEmpty {
+                    Section(arabic ? "القوالب المحفوظة" : "Saved templates") {
+                        ForEach(Array(rules.enumerated()),id:\.offset) { index, rule in
+                            HStack {
+                                Text(rule.bank+" · "+String(index+1))
+                                Spacer()
+                                Button(role:.destructive) { persist(rules.filter { $0 != rule }) } label: {
+                                    Image(systemName:"trash").accessibilityLabel(arabic ? "حذف القالب" : "Delete template")
+                                }.buttonStyle(.borderless)
+                            }
                         }
                     }
                 }
-            }
-        }.navigationTitle(arabic ? "قوالب إشعارات البنك" : "Bank templates")
+            }.sarfRows()
+        }.sarfForm().navigationTitle(arabic ? "قوالب إشعارات البنك" : "Bank templates")
             .navigationBarTitleDisplayMode(.inline).scrollDismissesKeyboard(.interactively)
             .autocorrectionDisabled().textInputAutocapitalization(.never)
             .onChange(of:sample) { _,_ in resetFields() }
@@ -401,8 +407,8 @@ struct CurrencyList: View {
                         Spacer()
                         if code == id { Image(systemName:"checkmark") }
                     }
-                }
-            }.searchable(text:$search).navigationTitle(tr(2))
+                }.sarfRows()
+            }.sarfForm().searchable(text:$search).navigationTitle(tr(2))
                 .toolbar { Button(tr(21)) { dismiss() } }
         }.tint(ink)
     }
@@ -430,56 +436,58 @@ struct Preferences: View {
     var body: some View {
         NavigationStack {
             List {
-                Section {
-                    Picker(language == "ar" ? "المظهر" : "Appearance",selection:$appearance) {
-                        Text(language == "ar" ? "حسب الجهاز" : "System").tag(Appearance.system)
-                        Text(language == "ar" ? "عادي" : "Light").tag(Appearance.light)
-                        Text(language == "ar" ? "داكن" : "Dark").tag(Appearance.dark)
-                    }.pickerStyle(.segmented)
-                } header: {
-                    Text(language == "ar" ? "المظهر" : "Appearance")
-                }
-                Section {
-                    Button { choosing = true } label: { LabeledContent(tr(2),value:currency) }
-                    Picker(tr(3),selection:$language) {
-                        ForEach(languageIDs,id:\.self) { id in
-                            Text(Locale(identifier:id).localizedString(forLanguageCode:id) ?? id).tag(id)
+                Group {
+                    Section {
+                        Picker(language == "ar" ? "المظهر" : "Appearance",selection:$appearance) {
+                            Text(language == "ar" ? "حسب الجهاز" : "System").tag(Appearance.system)
+                            Text(language == "ar" ? "عادي" : "Light").tag(Appearance.light)
+                            Text(language == "ar" ? "داكن" : "Dark").tag(Appearance.dark)
+                        }.pickerStyle(.segmented)
+                    } header: {
+                        Text(language == "ar" ? "المظهر" : "Appearance")
+                    }
+                    Section {
+                        Button { choosing = true } label: { LabeledContent(tr(2),value:currency) }
+                        Picker(tr(3),selection:$language) {
+                            ForEach(languageIDs,id:\.self) { id in
+                                Text(Locale(identifier:id).localizedString(forLanguageCode:id) ?? id).tag(id)
+                            }
+                        }
+                        NavigationLink(automationTitle) { Guide() }
+                    }
+                    DisclosureGroup(languageCode == "ar" ? "العرض والتقويم" : "Display & calendar") {
+                        Picker(paperText(0),selection:$side) {
+                            Text(paperText(1)).tag(true)
+                            Text(paperText(2)).tag(false)
+                        }
+                        Picker(weekLabel,selection:$firstWeekday) {
+                            ForEach(1...7,id:\.self) { i in Text(weekdays[i-1]).tag(i) }
+                        }
+                        Toggle(paperText(4),isOn:$grid)
+                        ForEach(0..<2,id:\.self) { i in
+                            VStack(alignment:.leading,spacing:9) {
+                                Text(periodText(i)).font(.subheadline.weight(.semibold))
+                                Picker(periodText(i),selection:i == 0 ? $rollingMonth : $rollingWeek) {
+                                    Text(periodText(i+3)).tag(false)
+                                    Text(periodText(i+5)).tag(true)
+                                }.pickerStyle(.segmented)
+                            }.padding(.vertical,4)
                         }
                     }
-                    NavigationLink(automationTitle) { Guide() }
-                }
-                DisclosureGroup(languageCode == "ar" ? "العرض والتقويم" : "Display & calendar") {
-                    Picker(paperText(0),selection:$side) {
-                        Text(paperText(1)).tag(true)
-                        Text(paperText(2)).tag(false)
-                    }
-                    Picker(weekLabel,selection:$firstWeekday) {
-                        ForEach(1...7,id:\.self) { i in Text(weekdays[i-1]).tag(i) }
-                    }
-                    Toggle(paperText(4),isOn:$grid)
-                    ForEach(0..<2,id:\.self) { i in
-                        VStack(alignment:.leading,spacing:9) {
-                            Text(periodText(i)).font(.subheadline.weight(.semibold))
-                            Picker(periodText(i),selection:i == 0 ? $rollingMonth : $rollingWeek) {
-                                Text(periodText(i+3)).tag(false)
-                                Text(periodText(i+5)).tag(true)
-                            }.pickerStyle(.segmented)
-                        }.padding(.vertical,4)
-                    }
-                }
-                Section {
-                    Link("Rates By ExchangeRate-API",destination:URL(string:"https://www.exchangerate-api.com")!)
-                } footer: {
-                    let version = Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "—"
-                    let build = Bundle.main.object(forInfoDictionaryKey:"CFBundleVersion") as? String ?? "—"
-                    HStack {
-                        Text(languageCode == "ar" ? "إصدار التطبيق" : "App version")
-                        Spacer()
-                        Text(verbatim:version + " (" + build + ")").monospacedDigit()
-                            .environment(\.layoutDirection,.leftToRight)
-                    }
-                }.font(.footnote).foregroundStyle(.secondary)
-            }.scrollContentBackground(.hidden).background(parchment).navigationBarTitleDisplayMode(.inline).navigationTitle(tr(1))
+                    Section {
+                        Link("Rates By ExchangeRate-API",destination:URL(string:"https://www.exchangerate-api.com")!)
+                    } footer: {
+                        let version = Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "—"
+                        let build = Bundle.main.object(forInfoDictionaryKey:"CFBundleVersion") as? String ?? "—"
+                        HStack {
+                            Text(languageCode == "ar" ? "إصدار التطبيق" : "App version")
+                            Spacer()
+                            Text(verbatim:version + " (" + build + ")").monospacedDigit()
+                                .environment(\.layoutDirection,.leftToRight)
+                        }
+                    }.font(.footnote).foregroundStyle(.secondary)
+                }.sarfRows()
+            }.sarfForm().navigationBarTitleDisplayMode(.inline).navigationTitle(tr(1))
                 .sheet(isPresented:$choosing) { CurrencyList(code:$currency) }
         }.tint(ink).environment(\.locale,Locale(identifier:language)).environment(\.layoutDirection,direction(language))
             .onAppear { if language == "fa" { language = "ar" } }
@@ -539,17 +547,24 @@ struct ExpenseDetails: View {
                     LabeledContent(tr(18),value:tr(29 + Badge(entry:entry,size:30).index))
                     Divider()
                     LabeledContent(tr(14),value:entry.captureLabel)
-                }.padding(18).background(Color(uiColor:.secondarySystemBackground),in:RoundedRectangle(cornerRadius:20))
+                }.padding(18).sarfGlass(20)
+            }.padding(.horizontal,20).padding(.vertical,14)
+            }
+            .safeAreaInset(edge:.bottom,spacing:0) {
                 Button(action:edit) {
                     Text(languageCode == "ar" ? "تعديل" : "Edit")
-                        .font(.headline).foregroundStyle(parchment).frame(maxWidth:.infinity)
-                        .padding().background(ink,in:RoundedRectangle(cornerRadius:16))
+                        .font(.headline).foregroundStyle(parchment)
+                        .padding(.vertical,14).frame(maxWidth:.infinity,minHeight:52)
+                        .background(ink,in:Capsule()).contentShape(Capsule())
                 }
-                Spacer()
-            }.padding(20) }.navigationTitle(tr(24)).navigationBarTitleDisplayMode(.inline)
+                .buttonStyle(.plain)
+                .padding(.horizontal,24).padding(.top,10).padding(.bottom,16)
+                .background(.ultraThinMaterial)
+            }
+            .navigationTitle(tr(24)).navigationBarTitleDisplayMode(.inline)
                 .toolbar { Button(tr(21)) { dismiss() } }
         }.tint(ink).environment(\.layoutDirection,direction(languageCode))
-            .presentationDetents([.medium,.large])
+            .presentationDetents([.height(540),.large]).presentationDragIndicator(.visible)
     }
 }
 
@@ -632,7 +647,7 @@ private struct MerchantPicker: View {
                     Text(entry.merchant).font(.title2.bold())
                     Text(languageCode == "ar" ? "يتغير اللون في كل الشهور. القفل يعني ان اللون محجوز لتاجر ثاني." : "Applies to all months. Locked colors belong to other merchants.")
                         .font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
-                }.padding()
+                }.padding().sarfGlass().padding(.horizontal,18).padding(.vertical,10)
                 LazyVGrid(columns:[GridItem(.adaptive(minimum:44),spacing:10)],spacing:10) {
                     ForEach(0..<limit,id:\.self) { i in
                         let locked = occupied.contains(i)
@@ -652,7 +667,7 @@ private struct MerchantPicker: View {
                         }.buttonStyle(.plain).disabled(locked).accessibilityLabel(colorTitle+" "+String(i+1))
                             .accessibilityAddTraits(chosen ? .isSelected : [])
                     }
-                }.padding(.horizontal,18)
+                }.padding(12).sarfGlass().padding(.horizontal,18)
             }.navigationTitle(colorTitle).navigationBarTitleDisplayMode(.inline)
                 .toolbar { Button(tr(21)) { dismiss() } }
         }.foregroundStyle(ink).tint(ink)
