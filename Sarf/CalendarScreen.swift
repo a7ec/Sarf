@@ -1,3 +1,4 @@
+import Charts
 import SwiftUI
 
 private struct SarfSurface: ViewModifier {
@@ -121,7 +122,7 @@ struct CalendarScreen: View {
                 home(width,compact:compact,height:geo.size.height)
                     .frame(width:geo.size.width,height:geo.size.height,alignment:.top)
                     .clipped().accessibilityHidden(page != .calendar).allowsHitTesting(page == .calendar)
-                Preferences(currency:$currency)
+                Preferences(currency:$currency,expenses:data,rates:rates)
                     .buttonStyle(.automatic)
                     .frame(width:geo.size.width,height:geo.size.height)
                     .clipped().accessibilityHidden(page != .settings).allowsHitTesting(page == .settings)
@@ -683,6 +684,276 @@ private struct SpendFigure: View {
             .contentTransition(.numericText(value:value ?? 0)).animation(reduce ? nil : .easeOut(duration:0.2),value:value)
             .accessibilityElement(children:.ignore).accessibilityLabel(value == nil ? tr(38) : string+" "+code)
     }
+}
+
+private struct DailyPoint: Identifiable {
+    let day:Int
+    let amount:Double
+    var id:Int { day }
+}
+
+// Accessible from Settings only. Month selection is independent of the home calendar.
+struct MonthlyReport: View {
+    let expenses: [Expense]
+    let rates: Rates
+    let currency: String
+    @Environment(\.merchantColors) private var colors
+    @Environment(\.accessibilityReduceMotion) private var reduce
+    @State private var month = Month(Date())
+    @State private var choosingMonth = false
+    @State private var focusCategory: Int?
+    @State private var hue = Double.random(in:0..<1)
+
+    private var items: [Expense] {
+        expenses.filter { $0.date.hasPrefix(month.prefix) }
+    }
+    private func pastel(_ index:Int) -> Color {
+        Color(hue:(hue + Double(index)*0.382).truncatingRemainder(dividingBy:1),saturation:0.28,brightness:0.99)
+    }
+    private func selectMonth(_ delta:Int) {
+        let target = month.next(delta)
+        guard (1996...9999).contains(target.year), target != month else { return }
+        withAnimation(reduce ? nil : .easeInOut(duration:0.20)) {
+            month = target
+            focusCategory = nil
+            hue = (hue + 0.17).truncatingRemainder(dividingBy:1)
+        }
+    }
+    private func arrow(_ delta:Int) -> some View {
+        let target = month.next(delta)
+        return Button { selectMonth(delta) } label: {
+            Image(systemName:delta < 0 ? "chevron.left" : "chevron.right")
+                .font(.system(size:16,weight:.medium))
+                .frame(width:44,height:44)
+                .contentShape(Rectangle())
+        }
+        .disabled(!(1996...9999).contains(target.year))
+        .accessibilityLabel(delta < 0
+            ? (languageCode == "ar" ? "الشهر السابق" : "Previous month")
+            : (languageCode == "ar" ? "الشهر التالي" : "Next month"))
+    }
+    private var monthSelector: some View {
+        HStack(spacing:4) {
+            arrow(-1)
+            Spacer(minLength:0)
+            Button { choosingMonth = true } label: {
+                MonthTitle(month:month).padding(.horizontal,12)
+                    .background(sheetPaper,in:Capsule())
+            }
+            .accessibilityHint(languageCode == "ar" ? "اختر الشهر والسنة" : "Choose month and year")
+            Spacer(minLength:0)
+            arrow(1)
+        }
+        .padding(4).modifier(QuietPanel(radius:25))
+        .environment(\.layoutDirection,.leftToRight)
+        .buttonStyle(.plain)
+    }
+    private func monthlyTotal(_ rows:[Expense],total:Double?) -> some View {
+        VStack(spacing:14) {
+            Text(languageCode == "ar" ? "إجمالي مصروفات " + month.localizedName : "Total expenses · " + month.localizedName)
+                .font(.subheadline.weight(.medium)).foregroundStyle(.secondary)
+                .lineLimit(1).minimumScaleFactor(0.65)
+            SpendFigure(rows:rows,rates:rates,code:currency,size:46)
+                .frame(maxWidth:.infinity)
+                .padding(.vertical,7)
+            Divider()
+            HStack(spacing:8) {
+                metric(statLabel(1),String(rows.count))
+                metric(statLabel(2),String(Set(rows.map(\.date)).count))
+                metric(statLabel(3),amountText(rows.isEmpty ? nil : total.map { $0/Double(rows.count) }))
+            }
+            if total == nil {
+                Label(tr(38),systemImage:"exclamationmark.circle").font(.caption).foregroundStyle(.secondary)
+            }
+        }.statCard()
+    }
+    private func unavailableCard(_ title:String,accent:Color,total:Double?) -> some View {
+        VStack(spacing:14) {
+            heading(title,accent:accent)
+            Label(total == nil ? tr(38) : tr(7),systemImage:total == nil ? "exclamationmark.circle" : "tray")
+                .font(.subheadline).foregroundStyle(.secondary)
+                .frame(maxWidth:.infinity).padding(.vertical,15)
+        }.statCard()
+    }
+    var body: some View {
+        let rows = items
+        let total = rates.total(rows,currency)
+        ScrollView {
+            VStack(spacing:14) {
+                monthSelector
+                monthlyTotal(rows,total:total)
+                if let total, total.isFinite, total > 0 {
+                    distribution(rows,total:total)
+                    ranking(Dictionary(grouping:rows,by:\.colorKey),total:total)
+                } else {
+                    unavailableCard(languageCode == "ar" ? "توزيع المصروفات" : "Spending by category",accent:pastel(0),total:total)
+                    unavailableCard(languageCode == "ar" ? "أعلى التجار حسب الإنفاق" : "Top merchants by spending",accent:pastel(3),total:total)
+                }
+            }
+            .padding(.horizontal,18).padding(.top,8).padding(.bottom,24)
+            .frame(maxWidth:480)
+            .frame(maxWidth:.infinity)
+        }
+        .scrollIndicators(.hidden)
+        .background(parchment.ignoresSafeArea())
+        .foregroundStyle(ink)
+        .navigationTitle(languageCode == "ar" ? "ملخص المصروفات" : "Spending summary")
+        .navigationBarTitleDisplayMode(.inline)
+        .sheet(isPresented:$choosingMonth) {
+            MonthJump(month:month) { delta in
+                choosingMonth = false
+                selectMonth(delta)
+            }
+        }
+        .environment(\.layoutDirection,direction(languageCode))
+    }
+
+    private func amountText(_ value: Double?) -> String {
+        guard let value else { return "—" }
+        return money(value,currency)+" "+symbol(currency)
+    }
+    private func metric(_ label: String,_ value: String) -> some View {
+        VStack(spacing:4) {
+            Text(label).font(.caption).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.65)
+            Text(value).font(.system(.headline,design:.rounded)).monospacedDigit()
+                .lineLimit(1).minimumScaleFactor(0.5)
+        }.frame(maxWidth:.infinity).padding(.vertical,12)
+            .background(pastel(label == statLabel(1) ? 0 : (label == statLabel(2) ? 1 : 2)).opacity(0.2),in:RoundedRectangle(cornerRadius:14))
+    }
+    private func heading(_ title: String,accent:Color) -> some View {
+        HStack(spacing:8) {
+            Capsule().fill(accent).frame(width:5,height:19)
+            Text(title).font(.headline)
+        }.frame(maxWidth:.infinity,alignment:.leading)
+    }
+    private func statLine(_ label: String,_ rows: [Expense]) -> some View {
+        HStack(spacing:7) {
+            Text(label).font(.subheadline.weight(.medium)).lineLimit(1)
+            Text(String(rows.count)).font(.caption.bold()).padding(.horizontal,7).padding(.vertical,3)
+                .background(parchment,in:Capsule())
+            Spacer(minLength:2)
+            Text(amountText(rates.total(rows,currency))).font(.subheadline.bold()).monospacedDigit()
+                .lineLimit(1).minimumScaleFactor(0.55).layoutPriority(1)
+        }
+    }
+    private func distribution(_ items:[Expense],total:Double) -> some View {
+        let groups = Dictionary(grouping:items) { Badge(entry:$0,size:30).index }
+        let slices = groups.keys.sorted().map { id in
+            DailyPoint(day:id,amount:rates.total(groups[id] ?? [],currency) ?? 0)
+        }.sorted { $0.amount > $1.amount }
+        let focus = slices.first { $0.day == focusCategory } ?? slices.first
+        return VStack(spacing:14) {
+            heading(languageCode == "ar" ? "توزيع المصروفات" : "Spending by category",accent:pastel(0))
+            if let focus {
+                HStack(spacing:16) {
+                    Chart(slices) { slice in
+                        SectorMark(angle:.value(tr(22),slice.amount),innerRadius:.ratio(0.72),
+                                   outerRadius:.ratio(slice.day == focus.day ? 1 : 0.90),angularInset:slices.count == 1 ? 0 : 1)
+                            .cornerRadius(4).foregroundStyle(pastel(slice.day))
+                            .accessibilityLabel(tr(29+slice.day))
+                    }.frame(width:110,height:110).overlay {
+                        Text((focus.amount/total).formatted(.percent.precision(.fractionLength(0)).locale(appLocale)))
+                            .font(.system(.title3,design:.rounded).bold())
+                    }
+                    VStack(alignment:.leading,spacing:6) {
+                        Text(tr(29+focus.day)).font(.headline)
+                        Text(amountText(focus.amount)).font(.system(.title3,design:.rounded,weight:.bold)).monospacedDigit()
+                            .lineLimit(1).minimumScaleFactor(0.55)
+                        Text(statLabel(1)+" · "+String(groups[focus.day]?.count ?? 0))
+                            .font(.caption).foregroundStyle(.secondary)
+                    }.frame(maxWidth:.infinity,alignment:.leading)
+                }.padding(.vertical,6)
+            }
+            ForEach(slices) { slice in
+                categoryRow(slice,rows:groups[slice.day] ?? [],total:total,active:slice.day == focus?.day)
+            }
+        }.statCard()
+    }
+
+    private func categoryRow(_ slice:DailyPoint,rows:[Expense],total:Double,active:Bool) -> some View {
+        let tint = pastel(slice.day)
+        let share = min(1,max(0,slice.amount/total))
+        return Button { focusCategory = slice.day } label: {
+            HStack(spacing:10) {
+                Image(systemName:Badge.icons[slice.day]).foregroundStyle(Color.black).frame(width:36,height:36)
+                    .background(tint,in:RoundedRectangle(cornerRadius:12))
+                VStack(spacing:8) {
+                    HStack {
+                        Text(tr(29+slice.day)).font(.subheadline.bold())
+                        Spacer(minLength:2)
+                        Text(amountText(slice.amount)).font(.subheadline.bold()).monospacedDigit()
+                    }.lineLimit(1).minimumScaleFactor(0.55)
+                    HStack {
+                        ProgressView(value:share).tint(tint)
+                        Text(share.formatted(.percent.precision(.fractionLength(0)).locale(appLocale)))
+                            .font(.caption.weight(.medium)).monospacedDigit()
+                    }
+                    if active {
+                        Text(statLabel(3)+" · "+amountText(slice.amount/Double(max(1,rows.count))))
+                            .font(.caption).foregroundStyle(.secondary).frame(maxWidth:.infinity,alignment:.leading)
+                    }
+                }
+            }.padding(11).background(active ? tint.opacity(0.18) : parchment.opacity(0.55),in:RoundedRectangle(cornerRadius:17))
+        }.buttonStyle(.plain).accessibilityAddTraits(active ? .isSelected : [])
+    }
+    private func ranking(_ groups: [String:[Expense]],total:Double) -> some View {
+        let totals = groups.mapValues { rates.total($0,currency) ?? 0 }
+        let keys = groups.keys.sorted {
+            let lhs = totals[$0] ?? -1, rhs = totals[$1] ?? -1
+            return lhs == rhs ? $0 < $1 : lhs > rhs
+        }
+        return VStack(spacing:12) {
+            heading(languageCode == "ar" ? "أعلى التجار حسب الإنفاق" : "Top merchants by spending",accent:pastel(3))
+            ForEach(Array(keys.enumerated()),id:\.element) { index,key in
+                if let rows = groups[key],let first = rows.first {
+                    HStack {
+                        Text(String(index+1)).font(.system(.caption,design:.rounded,weight:.semibold))
+                            .foregroundStyle(.secondary).frame(minWidth:16)
+                        Badge(entry:first,size:34)
+                        VStack(spacing:7) {
+                            statLine(first.merchant,rows)
+                            let share = min(1,max(0,(totals[key] ?? 0)/total))
+                            HStack {
+                                ProgressView(value:share).tint(merchantTint(colors[key] ?? 0))
+                                Text(share.formatted(.percent.precision(.fractionLength(0)).locale(appLocale)))
+                                    .font(.caption.monospacedDigit()).foregroundStyle(.secondary)
+                            }
+                        }
+                    }
+                }
+            }
+        }.statCard()
+    }
+}
+
+private extension View {
+    func statCard() -> some View {
+        padding(16).frame(maxWidth:.infinity).modifier(QuietPanel(radius:24))
+    }
+}
+private let statLabels = [
+    "ar":"الإحصائيات|العمليات|أيام الشراء|متوسط العملية|متوسط الشراء في كل أسبوع",
+    "en":"Statistics|Purchases|Active days|Avg. purchase|Average purchase by week",
+    "zh":"统计|交易数|消费天数|平均每笔|每周平均交易金额",
+    "hi":"आँकड़े|खरीदारी|खरीद के दिन|औसत खरीद|हर सप्ताह की औसत खरीद",
+    "es":"Estadísticas|Compras|Días con compras|Compra media|Compra media por semana",
+    "fr":"Statistiques|Achats|Jours d’achat|Achat moyen|Achat moyen par semaine",
+    "bn":"পরিসংখ্যান|কেনাকাটা|কেনার দিন|গড় ক্রয়|প্রতি সপ্তাহে গড় ক্রয়",
+    "pt":"Estatísticas|Compras|Dias com compras|Compra média|Compra média por semana",
+    "ru":"Статистика|Покупки|Дни покупок|Средний чек|Средний чек по неделям",
+    "ur":"اعداد و شمار|خریداری|خریداری کے دن|اوسط خریداری|ہر ہفتے کی اوسط خریداری",
+    "id":"Statistik|Transaksi|Hari belanja|Rata-rata|Rata-rata transaksi per minggu",
+    "de":"Statistik|Käufe|Einkaufstage|Ø Einkauf|Durchschnitt je Kauf nach Woche",
+    "ja":"統計|購入回数|購入日数|平均購入額|週別の平均購入額",
+    "tr":"İstatistikler|İşlem|Alışveriş günleri|İşlem ortalaması|Haftaya göre ortalama işlem tutarı",
+    "ko":"통계|구매 횟수|구매 일수|평균 구매액|주별 평균 구매액",
+    "it":"Statistiche|Acquisti|Giorni di acquisto|Acquisto medio|Acquisto medio per settimana",
+    "vi":"Thống kê|Giao dịch|Ngày mua|Trung bình|Giá trị trung bình mỗi giao dịch theo tuần",
+    "ta":"புள்ளிவிவரம்|கொள்முதல்|வாங்கிய நாட்கள்|சராசரி|வாரவாரியாக சராசரி கொள்முதல்",
+    "sw":"Takwimu|Manunuzi|Siku za ununuzi|Wastani|Wastani wa kila ununuzi kwa wiki"
+]
+private func statLabel(_ i: Int) -> String {
+    (statLabels[languageCode] ?? statLabels["en"]!).components(separatedBy:"|")[i]
 }
 
 private struct MonthTitle: View {

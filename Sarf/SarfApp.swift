@@ -426,6 +426,8 @@ struct Preferences: View {
     }
     @AppStorage("appearance") private var appearance: Appearance = .system
     @Binding var currency: String
+    let expenses: [Expense]
+    let rates: Rates
     @AppStorage("language") var language = "ar"
     @State private var choosing = false
     var body: some View {
@@ -449,6 +451,13 @@ struct Preferences: View {
                             }
                         } label: { settingLabel(tr(3),"globe",.blue) }
                         NavigationLink { Guide() } label: { settingLabel(automationTitle,"bolt.fill",.orange) }
+                    }
+                    Section {
+                        NavigationLink {
+                            MonthlyReport(expenses:expenses,rates:rates,currency:currency)
+                        } label: {
+                            settingLabel(language == "ar" ? "ملخص المصروفات" : "Spending summary","chart.pie",.teal)
+                        }
                     } footer: {
                         let version = Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "—"
                         let build = Bundle.main.object(forInfoDictionaryKey:"CFBundleVersion") as? String ?? "—"
