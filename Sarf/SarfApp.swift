@@ -426,21 +426,7 @@ struct Preferences: View {
     }
     @AppStorage("appearance") private var appearance: Appearance = .system
     @Binding var currency: String
-    @AppStorage("sideBinding") var side = false
-    @AppStorage("firstWeekday") var firstWeekday = 2
-    private var weekLabel:String {
-        let labels = "بداية الأسبوع|Week starts on|每周开始日|सप्ताह की शुरुआत|Inicio de semana|Début de semaine|সপ্তাহের শুরু|Início da semana|Начало недели|ہفتے کا آغاز|Awal minggu|Wochenbeginn|週の開始日|Haftanın ilk günü|한 주의 시작|Inizio settimana|Ngày đầu tuần|வாரத் தொடக்கம்|Mwanzo wa wiki"
-        return labels.components(separatedBy:"|")[languageIDs.firstIndex(of:language) ?? 1]
-    }
-    private var weekdays:[String] {
-        var c = Month.calendar
-        c.locale = appLocale
-        return c.weekdaySymbols
-    }
-    @AppStorage("grid") var grid = false
     @AppStorage("language") var language = "ar"
-    @AppStorage("rollingWeek") var rollingWeek = false
-    @AppStorage("rollingMonth") var rollingMonth = false
     @State private var choosing = false
     var body: some View {
         NavigationStack {
@@ -463,38 +449,19 @@ struct Preferences: View {
                             }
                         } label: { settingLabel(tr(3),"globe",.blue) }
                         NavigationLink { Guide() } label: { settingLabel(automationTitle,"bolt.fill",.orange) }
-                    }
-                    DisclosureGroup(languageCode == "ar" ? "العرض والتقويم" : "Display & calendar") {
-                        Picker(paperText(0),selection:$side) {
-                            Text(paperText(1)).tag(true)
-                            Text(paperText(2)).tag(false)
-                        }
-                        Picker(weekLabel,selection:$firstWeekday) {
-                            ForEach(1...7,id:\.self) { i in Text(weekdays[i-1]).tag(i) }
-                        }
-                        Toggle(paperText(4),isOn:$grid)
-                        ForEach(0..<2,id:\.self) { i in
-                            VStack(alignment:.leading,spacing:9) {
-                                Text(periodText(i)).font(.subheadline.weight(.semibold))
-                                Picker(periodText(i),selection:i == 0 ? $rollingMonth : $rollingWeek) {
-                                    Text(periodText(i+3)).tag(false)
-                                    Text(periodText(i+5)).tag(true)
-                                }.pickerStyle(.segmented)
-                            }.padding(.vertical,4)
-                        }
-                    }
-                    Section {
-                        Link("Rates By ExchangeRate-API",destination:URL(string:"https://www.exchangerate-api.com")!)
                     } footer: {
                         let version = Bundle.main.object(forInfoDictionaryKey:"CFBundleShortVersionString") as? String ?? "—"
                         let build = Bundle.main.object(forInfoDictionaryKey:"CFBundleVersion") as? String ?? "—"
-                        HStack {
-                            Text(languageCode == "ar" ? "إصدار التطبيق" : "App version")
-                            Spacer()
-                            Text(verbatim:version + " (" + build + ")").monospacedDigit()
-                                .environment(\.layoutDirection,.leftToRight)
-                        }
-                    }.font(.footnote).foregroundStyle(.secondary)
+                        VStack(alignment:.leading,spacing:9) {
+                            Link("Rates By ExchangeRate-API",destination:URL(string:"https://www.exchangerate-api.com")!)
+                            HStack {
+                                Text(languageCode == "ar" ? "إصدار التطبيق" : "App version")
+                                Spacer()
+                                Text(verbatim:version + " (" + build + ")").monospacedDigit()
+                                    .environment(\.layoutDirection,.leftToRight)
+                            }
+                        }.font(.footnote).foregroundStyle(.secondary)
+                    }
                 }.sarfRows()
             }.sarfForm().navigationBarTitleDisplayMode(.inline).navigationTitle(tr(1))
                 .sheet(isPresented:$choosing) { CurrencyList(code:$currency) }
